@@ -1,0 +1,3 @@
+[submodule "upstream/eviann"]
+	path = upstream/eviann
+	url = https://github.com/alekseyzimin/eviann.git

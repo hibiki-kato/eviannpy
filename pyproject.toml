@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eviannpy"
+version = "0.1.0"
+description = "An unofficial standalone Python derivative of EviAnn"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+
+[tool.setuptools]
+packages = ["eviannpy"]
