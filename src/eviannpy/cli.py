@@ -63,7 +63,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
     scratch = root / ".eviannpy"
     scratch.mkdir(exist_ok=True)
     tools.env["TMPDIR"] = str(scratch)
-    names = {"perl", "gffread", "gffcompare", "ufasta", "blastp", "makeblastdb",
+    names = {"gffread", "gffcompare", "ufasta", "blastp", "makeblastdb",
              "TransDecoder.LongOrfs", "TransDecoder.Predict", "trmap"}
     libraries = []
     manifest = args.rnaseq.resolve() if args.rnaseq else None
@@ -161,7 +161,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
                functional_outputs, _outputs(config, "functional_note.pseudo_label.gff"))
     if args.extra:
         extra_outputs = _outputs(config, annotation_prefix + ".extra.gff")
-        _stage(driver, "add_external", partial(finalize.add_external, config, tools, Path("extra.gff"), args.functional),
+        _stage(driver, "add_external", partial(finalize.add_external, config, Path("extra.gff"), args.functional),
                published(annotation_prefix + ".gff") | {"extra.gff": args.extra.resolve()},
                extra_outputs, extra_outputs)
 

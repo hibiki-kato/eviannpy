@@ -17,6 +17,7 @@ import time
 from compare import load
 from eviannpy import UPSTREAM_PIN
 from eviannpy.driver import sha256 as sha256_file
+from eviannpy.io.annotation import read_features
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -214,26 +215,35 @@ def _serialized(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
-def _fasta_records(path: Path) -> list[str]:
+def _fasta_records(path: Path, *, notes: bool = False) -> list[str]:
     hashes = []
     sequence = bytearray()
-    begun = False
+    header = None
+
+    def record():
+        digest = sha256(sequence).hexdigest()
+        if notes:
+            tail = header.partition(b'Name:"')[2]
+            note = tail.rpartition(b'"')[0].decode()
+            return _serialized((digest, note))
+        return digest
+
     with path.open("rb") as stream:
         for line in stream:
             if line.startswith(b">"):
-                if begun:
-                    hashes.append(sha256(sequence).hexdigest())
+                if header is not None:
+                    hashes.append(record())
                 sequence.clear()
-                begun = True
+                header = line
             else:
                 sequence.extend(line.strip())
-    if begun:
-        hashes.append(sha256(sequence).hexdigest())
+    if header is not None:
+        hashes.append(record())
     return hashes
 
 
 def snapshot(work: Path, scenario: Scenario, *, resolve_snap: bool = False,
-             resolve_trimmed: bool = False) -> dict[str, list[str]]:
+             resolve_trimmed: bool = False, functional_notes: bool = False) -> dict[str, list[str]]:
     if scenario.failure:
         return {"error": (work / "expected-error.txt").read_text().splitlines()}
     annotation = [f"genome.fna.{suffix}" for suffix in COMMON]
@@ -280,8 +290,16 @@ def snapshot(work: Path, scenario: Scenario, *, resolve_snap: bool = False,
     sequences = ["genome.fna.proteins.fasta", "genome.fna.transcripts.fasta"]
     if scenario.functional:
         sequences.extend(("genome.fna.functional_note.proteins.fasta", "genome.fna.functional_note.transcripts.fasta"))
+        if functional_notes:
+            result.setdefault("snapshot_options", []).append("functional_notes")
+            for suffix in ("pseudo_label.gff", "pseudo_label.extra.gff"):
+                name = f"genome.fna.functional_note.{suffix}"
+                result[f"{name}#notes"] = sorted(
+                    _serialized((row.kind, row.seqid, row.strand, row.start, row.end, row.attrs.get("Note")))
+                    for row in read_features(work / name) if row.kind in {"gene", "mRNA"}
+                )
     for name in sequences:
-        result[name] = sorted(_fasta_records(work / name))
+        result[name] = sorted(_fasta_records(work / name, notes=functional_notes and ".functional_note." in name))
     if not scenario.checkpoint:
         if scenario.proteins:
             result["soct.faa.uniq"] = sorted(_fasta_records(work / "soct.faa.uniq"))
@@ -348,13 +366,14 @@ def main() -> int:
         work = _run(root, scenario, ingredients, upstream, args.threads)
         path = args.output / f"{scenario.name}.json.gz"
         if generation:
-            _write_golden(path, snapshot(work, scenario, resolve_snap=True, resolve_trimmed=True))
+            _write_golden(path, snapshot(work, scenario, resolve_snap=True, resolve_trimmed=True,
+                                         functional_notes=True))
             continue
         with gzip.open(path, "rt") as golden:
             expected = json.load(golden)
         options = expected.get("snapshot_options", ())
         actual = snapshot(work, scenario, resolve_snap="resolve_snap" in options,
-                          resolve_trimmed="resolve_trimmed" in options)
+                          resolve_trimmed="resolve_trimmed" in options, functional_notes="functional_notes" in options)
         changes = delta(expected, actual)
         observed = fingerprint(changes)
         approved = allowances.get(scenario.name, {})

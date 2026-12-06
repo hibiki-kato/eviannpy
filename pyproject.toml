@@ -15,8 +15,6 @@ license-files = ["LICENSE"]
 [project.scripts]
 eviannpy = "eviannpy.cli:main"
 
-[tool.setuptools.package-data]
-eviannpy = ["_upstream/*.pl", "_upstream/my_maker_functional_*"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["eviannpy*"]

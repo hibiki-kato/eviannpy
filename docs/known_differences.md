@@ -102,6 +102,17 @@ match their references. The simulated RNA fixtures cover assembly paths
 with small annotations. Their RefSeq metrics are sensitive to individual
 models.
 
+## Extra feature import
+
+The importer excludes a same-strand extra gene if its span overlaps an
+existing gene. Upstream's chromosome index can admit both records. In
+the probe on `NC_003421.2:56927–58435(-)`, the native importer leaves one
+record for the existing gene and keeps the extra feature on the opposite
+strand. **Better.** The duplicate same-strand span contributes no
+additional RefSeq locus match. The non-overlapping extra-feature fixture
+gives byte-identical output when the functional notes use the same input.
+[Upstream findings](upstream_findings.md)
+
 ## Resume and packaging
 
 Stages work in private temporary directories and publish outputs before
@@ -109,6 +120,6 @@ the checksum marker. FASTA export gets a `build.success` marker.
 Checkpoint input checksums are verified before merge. These differences
 affect resume and provenance. RefSeq scoring does not apply to them.
 
-The annotation command and wheel carry the pinned Perl helpers used by the
-Python driver. The reference checkout is needed to reproduce the upstream
-comparison and prepare the auxiliary toolchain.
+The wheel contains the Python implementation. The reference checkout
+supplies the pinned comparison and the patched TransDecoder archive.
+TransDecoder and SNAP's scripts run as separate tools.

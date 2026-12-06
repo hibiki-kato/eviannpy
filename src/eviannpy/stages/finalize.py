@@ -10,6 +10,7 @@ from ..driver import nonempty
 from ..io.annotation import Feature, features, read_features, write_lines
 from ..tools import Tools
 from .common import Inputs, gffread, write_bytes, write_ids
+from .functional_notes import add_features, write_notes
 
 
 _SWISSPROT_URL = "https://ftp.uniprot.org/pub/databases/uniprot/knowledgebase/complete/uniprot_sprot.fasta.gz"
@@ -198,15 +199,11 @@ def functional(config: Inputs, tools: Tools, reference: Path) -> None:
     tools.run("blastp", "-db", "uniprot", "-query", f("proteins.fasta"), "-out", hits, "-evalue", "0.000001",
               "-outfmt", 6, "-num_alignments", 1, "-seg", "yes", "-soft_masking", "true", "-lcase_masking",
               "-max_hsps", 1, "-num_threads", config.threads)
-    for suffix, helper in (
-        ("pseudo_label.gff", "my_maker_functional_gff"),
-        ("proteins.fasta", "my_maker_functional_fasta"),
-        ("transcripts.fasta", "my_maker_functional_fasta"),
-    ):
-        tools.perl(helper, reference, hits, f(suffix), stdout=f(f"functional_note.{suffix}"))
+    fasta_outputs = tuple((f(suffix), f(f"functional_note.{suffix}"))
+                          for suffix in ("proteins.fasta", "transcripts.fasta"))
+    write_notes(reference, hits, f("pseudo_label.gff"), f("functional_note.pseudo_label.gff"), fasta_outputs)
 
 
-def add_external(config: Inputs, tools: Tools, extra: Path, functional_annotation: bool) -> None:
+def add_external(config: Inputs, extra: Path, functional_annotation: bool) -> None:
     prefix = "functional_note.pseudo_label" if functional_annotation else "pseudo_label"
-    tools.perl("add_features.pl", config.file(f"{prefix}.gff"), extra,
-               stdout=config.file(f"{prefix}.extra.gff"))
+    write_lines(config.file(f"{prefix}.extra.gff"), add_features(config.file(f"{prefix}.gff"), extra))

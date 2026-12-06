@@ -14,7 +14,6 @@ VERSION_FLAGS = {
     "gffread": "--version",
     "hisat2": "--version",
     "makeblastdb": "-version",
-    "perl": "-v",
     "minimap2": "--version",
     "miniprot": "--version",
     "samtools": "--version",
@@ -42,10 +41,7 @@ class Tools:
             if name not in VERSION_FLAGS:
                 versions[name] = executable
                 continue
-            if name == "perl":
-                versions[name] = self.run("perl", "-e", 'print "$^V"').decode().strip()
-            else:
-                versions[name] = self.run(name, VERSION_FLAGS[name], merge_stderr=True).decode().strip()
+            versions[name] = self.run(name, VERSION_FLAGS[name], merge_stderr=True).decode().strip()
         with self.log.open("a") as stream:
             print(json.dumps({"tools": versions}, sort_keys=True), file=stream)
         return versions
@@ -77,10 +73,6 @@ class Tools:
         if completed.returncode:
             raise RuntimeError(f"{shlex.join(args)} exited {completed.returncode}. See {stderr or self.log}")
         return completed.stdout or b""
-
-    def perl(self, helper: str, *args: object, **options) -> bytes:
-        script = Path(__file__).parent / "_upstream" / helper
-        return self.run("perl", script, *args, **options)
 
     @contextmanager
     def lines(self, *command: object) -> Iterator[Iterator[str]]:

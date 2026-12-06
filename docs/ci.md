@@ -5,6 +5,11 @@ The annotation workflow runs the installed wheel and pytest on
 FASTQ comparisons, the RNA input branches, and the evidence and output
 options. Each job has a 30-minute limit.
 
+The source check rejects Perl files, shebangs, and invocations in `src/`
+and permits the external SNAP and TransDecoder tools. The functional
+case compares GFF notes and FASTA header annotations as well as the
+models and sequences.
+
 | Suite | Cases |
 | --- | --- |
 | Core | Checkpoint without and with external CDSs, and a full run on the subsampled paired FASTQs. |

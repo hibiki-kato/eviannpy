@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: Cite the eviannpy software and the original EviAnn article.
+title: eviannpy
+type: software
+authors:
+  - name: eviannpy contributors
+repository-code: https://github.com/hibiki-kato/eviannpy
+license: GPL-3.0-or-later
+preferred-citation:
+  type: article
+  title: Efficient evidence-based genome annotation with EviAnn
+  authors:
+    - given-names: Aleksey V.
+      family-names: Zimin
+    - given-names: Daniela
+      family-names: Puiu
+    - given-names: Mihaela
+      family-names: Pertea
+    - given-names: James A.
+      family-names: Yorke
+    - given-names: Steven L.
+      family-names: Salzberg
+  doi: 10.1038/s41592-026-03156-0
+  journal: Nature Methods
+  year: 2026
+  volume: 23
+  start: 1521
+  end: 1527

@@ -43,5 +43,6 @@ jobs:
           set -euo pipefail
           conda activate eviannpy
           export PATH="$RUNNER_TEMP/eviannpy-tools/bin:$RUNNER_TEMP/eviannpy-tools/transdecoder:$PATH"
+          python scripts/check_no_perl.py
           python -m pytest -q
           python tests/ci_annotation.py check "$RUNNER_TEMP/annotation-check" --suite "${{ matrix.suite }}"
