@@ -17,6 +17,18 @@ Licensed under the [GNU General Public License v3.0](LICENSE).
 See the [toolchain setup](docs/toolchain.md) to create the development
 environment and provision the two auxiliary tools.
 
+## Annotate from reads
+
+```sh
+eviannpy --workdir /path/to/run -g genome.fna -p proteins.faa -r rnaseq.txt -t 8
+```
+
+Each line of the RNA manifest describes one library. Put the read paths
+first, followed by the input type. For example, a paired library has
+`reads_1.fq.gz reads_2.fq.gz fastq`. Relative paths resolve from the
+manifest directory. The [S. pombe fixture](tests/data/spom-small/README.md)
+contains a five-library example.
+
 ## Annotate a checkpoint
 
 ```sh

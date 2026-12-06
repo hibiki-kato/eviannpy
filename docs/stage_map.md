@@ -1,8 +1,7 @@
 # Stage map for EviAnn f39cb9b
 
 Line numbers refer to the [pinned driver](../upstream/eviann/src/eviann.sh).
-Module names are relative to `src/eviannpy/`. The front-half module names
-describe the planned workflow. `G` is the genome FASTA basename,
+Module names are relative to `src/eviannpy/`. `G` is the genome FASTA basename,
 including its extension, and `P` is the input protein FASTA basename. The
 table lists persistent outputs and the intermediate files consumed by later
 stages. Upstream removes many intermediates unless `--debug` is enabled.
@@ -12,8 +11,8 @@ stages. Upstream removes many intermediates unless `--debug` is enabled.
 | 1–311 | `cli`, `driver`, `tools` | None | CLI options, genome, RNA manifest or related-species transcripts, protein and external CDS paths | Genome link in the run directory, optional Swiss-Prot download, max-intron setting |
 | 313–410 | `stages.transcripts_assemble` | `transcripts_assemble.success`, with nested `align-build.success` at 401–405 | Genome, RNA manifest, FASTA/FASTQ/BAM reads or related-species transcript FASTA | Optional `G.hst.*` index, `tissue*.bam.sorted.bam`, `tissue*.bam.sorted.bam.gtf`, generated alignment and StringTie scripts |
 | 412–478 | `stages.transcripts_merge` | `transcripts_merge.success` | Tissue BAMs and GTFs, genome | `G.junc.bed`, `G.merged.gtf`, transient gffcompare tracking/combined GTF |
-| 480–493 | `stages.protein2genome_deduplicate` | `protein2genome.deduplicate.success` | Protein FASTA | `P.uniq` when a protein FASTA is present |
-| 495–508 | `stages.protein2genome_align` | `protein2genome.align.success` | Genome, `P.uniq`, max-intron setting | `G.P.uniq.palign.gff`, empty when no protein FASTA was supplied |
+| 480–493 | `stages.protein2genome.deduplicate` | `protein2genome.deduplicate.success` | Protein FASTA | `P.uniq` when a protein FASTA is present |
+| 495–508 | `stages.protein2genome.align` | `protein2genome.align.success` | Genome, `P.uniq`, max-intron setting | `G.P.uniq.palign.gff`, empty when no protein FASTA was supplied |
 | 510–608 | `stages.merge` | `merge.success` at 920 | `G.merged.gtf`, `G.P.uniq.palign.gff` or `-c` CDSs, genome | `G.palign.fixed.gff`, optional `P.cds`, strand-cleaned `G.gtf`, `G.protref.annotated.gtf`, first-pass `G.k.gff`, `G.utrs.gff`, `G.cds.gff` |
 | 610–752 | `stages.merge` | Same marker | Genome, `G.k.gff`, `G.gtf`, `G.junc.bed`, `G.protref.annotated.gtf`, `G.utrs.gff`, `G.cds.gff`, `G.palign.fixed.gff` | `G.coding.pwm`, optional `G.neg.pwm`, `G.num_introns.txt`, transcript scores and WAM threshold, `G.spliceFiltered.gtf`, `G.protref.spliceFiltered.annotated.gtf`, second-pass `G.k.gff`, `G.u.gff`, `G.unused_proteins.gff`, `G.abundanceFiltered.spliceFiltered.gtf` |
 | 754–851 | `stages.merge` | Same marker | Second-pass models, protein FASTA and `P.uniq`, genome, coding and negative PWMs, intron counts, optional `-c` CDSs | `G.best_unused_proteins.gff`, `G.u.cds.gff`, `G.j_proteins.gtf`, optional `P.all` and updates to the alignments and unused models |
