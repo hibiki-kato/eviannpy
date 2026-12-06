@@ -63,7 +63,8 @@ def run(config: Inputs, tools: Tools) -> None:
     annotated = write_bytes(Path("all-with-snap.gff"), native + modeled.read_bytes())
     alignments = write_bytes(Path("palign-with-snap.gff"), f("palign.all.gff").read_bytes() + prediction.read_bytes())
     snap_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, prediction)
-    proteins = write_bytes(Path("proteins-with-snap.faa"), config.proteins.read_bytes() + snap_proteins)
+    supplied_proteins = config.cds_proteins if config.cds_proteins.exists() else config.proteins
+    proteins = write_bytes(Path("proteins-with-snap.faa"), supplied_proteins.read_bytes() + snap_proteins)
     write_bytes(f("k.gff.bak"), f("k.gff").read_bytes())
     final_combine(config, tools, alignments, annotated, proteins)
 

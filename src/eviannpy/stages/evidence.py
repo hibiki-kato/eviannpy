@@ -18,7 +18,7 @@ def required_tools(libraries: list[Library], related: Path | None) -> set[str]:
 
 
 def prepare(
-    driver: Driver, config: Inputs, tools: Tools, genome: Path, proteins: Path,
+    driver: Driver, config: Inputs, tools: Tools, genome: Path, proteins: Path | None,
     libraries: list[Library], manifest: Path | None, related: Path | None,
 ) -> dict[str, Path]:
     genome_input = {genome.name: genome}
@@ -46,12 +46,17 @@ def prepare(
     _run(driver, "transcripts_merge", partial(transcripts_merge.run, config, tools, bams, gtfs),
          genome_input | aligned, (merged, junctions), (merged,))
     unique = config.unique_proteins.name
-    _run(driver, "protein2genome.deduplicate", partial(protein2genome.deduplicate, config, tools),
-         {proteins.name: proteins}, (unique,), (unique,))
-    palign = config.file(f"{unique}.palign.gff").name
-    _run(driver, "protein2genome.align", partial(protein2genome.align, config, tools),
-         genome_input | {unique: driver.root / unique}, (palign,))
-    return {name: driver.root / name for name in (*gtfs, merged, junctions, unique, palign)}
+    palign = config.protein_alignment.name
+    names = [*gtfs, merged, junctions, palign]
+    if proteins is None:
+        _run(driver, "protein2genome.align", Path(palign).touch, {}, (palign,))
+    else:
+        _run(driver, "protein2genome.deduplicate", partial(protein2genome.deduplicate, config, tools),
+             {proteins.name: proteins}, (unique,), (unique,))
+        _run(driver, "protein2genome.align", partial(protein2genome.align, config, tools),
+             genome_input | {unique: driver.root / unique}, (palign,))
+        names.append(unique)
+    return {name: driver.root / name for name in names}
 
 
 def _run(driver: Driver, name: str, action, inputs: dict[str, Path],

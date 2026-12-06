@@ -1,11 +1,40 @@
-from dataclasses import replace
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field, replace
 from itertools import groupby
 from pathlib import Path
+import gzip
+import shutil
+import tempfile
 
 from ..driver import nonempty
-from ..io.annotation import features, read_features, write_lines
+from ..io.annotation import Feature, features, read_features, write_lines
 from ..tools import Tools
 from .common import Inputs, gffread, write_bytes, write_ids
+
+
+_SWISSPROT_URL = "https://ftp.uniprot.org/pub/databases/uniprot/knowledgebase/complete/uniprot_sprot.fasta.gz"
+
+
+def swissprot_reference(tools: Tools, root: Path, supplied: Path | None) -> Path:
+    if supplied is not None:
+        return supplied.resolve()
+    fasta = root / "uniprot_sprot.fasta"
+    if nonempty(fasta):
+        return fasta
+    try:
+        with tempfile.TemporaryDirectory(prefix="swissprot.", dir=root) as staging:
+            directory = Path(staging)
+            tools.run("wget", "--no-check-certificate", _SWISSPROT_URL, cwd=directory)
+            archive = directory / "uniprot_sprot.fasta.gz"
+            expanded = directory / fasta.name
+            with gzip.open(archive, "rb") as source, expanded.open("wb") as output:
+                shutil.copyfileobj(source, output)
+            if not nonempty(expanded):
+                raise ValueError("Empty Swiss-Prot FASTA")
+            expanded.replace(fasta)
+    except (OSError, EOFError, RuntimeError, ValueError) as error:
+        raise RuntimeError("Downloading UniProt database failed, please obtain it manually") from error
+    return fasta
 
 
 def loci(config: Inputs, tools: Tools) -> None:
@@ -27,10 +56,63 @@ def loci(config: Inputs, tools: Tools) -> None:
         f"{row.attrs['ID'].removeprefix('R')} {row.attrs['transcripts']}"
         for row in features(clustered.decode().splitlines()) if row.kind == "locus"
     ))
-    reassigned = tools.perl("reassign_transcripts.pl", mapping, stdin=standard)
+    reassigned = write_lines(Path("reassigned.gff"), reassign_loci(standard, mapping))
     combined = gffread(tools, "-F", "--keep-exon-attrs", "--keep-genes", "--sort-alpha",
                        "-", f("u.gff"), stdin=reassigned)
     write_lines(f("gff"), _add_feature_ids(combined.decode().splitlines()))
+
+
+@dataclass
+class CodingLocus:
+    source: Feature
+    start: int
+    end: int
+    features: list[Feature] = field(default_factory=list)
+
+
+def reassign_loci(coding: Path, mapping: Path):
+    assigned = {}
+    for line in mapping.read_text().splitlines():
+        locus, members = line.split()
+        assigned.update((member, locus) for member in members.split(","))
+    count = Counter()
+    loci: dict[str, CodingLocus] = {}
+    locus = tid = ""
+    with coding.open() as source:
+        for line in source:
+            if line.startswith("#") or not line.strip():
+                yield line.rstrip("\n")
+                continue
+            row = Feature.parse(line)
+            if "_lncRNA" in row.annotation:
+                yield row
+            elif row.kind in {"mRNA", "transcript"}:
+                attrs = row.attrs
+                if not row.annotation.startswith(f"ID={attrs.get('ID')};evidence_protein_id"):
+                    continue
+                tid = attrs["ID"]
+                locus = assigned.get(tid, tid)
+                if tid in assigned:
+                    count[locus] += 1
+                    tid = f"{locus}-mRNA-{count[locus]}"
+                    parts = row.annotation.split(";")
+                    parts[0] = f"ID={tid}"
+                    parts.insert(1, f"Parent={locus}")
+                    parts[-2] = f"geneID={locus}"
+                    row = replace(row, annotation=";".join(parts))
+                region = loci.setdefault(locus, CodingLocus(row, row.start if locus != tid else 0, row.end))
+                region.start = min(region.start, row.start)
+                region.end = max(region.end, row.end)
+                region.features.append(row)
+            elif row.kind != "gene" and locus in loci:
+                loci[locus].features.append(row.with_gff_attributes(Parent=tid))
+    for locus, region in loci.items():
+        model = region.source
+        yield "\t".join((
+            model.seqid, model.source, "gene", str(region.start) if region.start else "",
+            str(region.end), ".", model.strand, ".", f"ID={locus};geneID={locus};gene_biotype=protein_coding",
+        ))
+        yield from region.features
 
 
 def _add_feature_ids(lines):

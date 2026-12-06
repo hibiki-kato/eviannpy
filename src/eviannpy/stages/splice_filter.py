@@ -4,6 +4,7 @@ import re
 
 from ..io.annotation import Feature, features, read_features, write_lines
 from ..tools import Tools
+from . import readthrough
 from .common import Inputs, compare, gffread, ids, write_bytes, write_ids
 
 
@@ -59,7 +60,7 @@ def prepare_transcripts(config: Inputs, tools: Tools, palign: Path) -> Path:
 
 def first_pass_references(config: Inputs, tools: Tools) -> None:
     f = config.file
-    tools.perl("extract_utr_transcripts.pl", 0, stdin=f("k.gff"), stdout=f("utrs.gff"))
+    write_lines(f("utrs.gff"), readthrough.utr_transcripts(f("k.gff")))
 
     def cds_exons():
         for row in read_features(f("k.gff")):
@@ -149,15 +150,12 @@ def splice_filter(config: Inputs, tools: Tools, annotated: Path, palign: Path) -
     first = compare(tools, palign, f("utrs.gff"), f("readthrough1"))
     second = compare(tools, f("cds.gff"), f("utrs.gff"), f("readthrough2"))
     detected = (
-        tools.perl("detect_readthrough_exons.pl", palign, stdin=first)
-        + tools.perl("detect_readthrough_exons.pl", f("cds.gff"), stdin=second)
+        set(readthrough.detect_exons(palign, first))
+        | set(readthrough.detect_exons(f("cds.gff"), second))
     )
-    trimmed = tools.perl(
-        "remove_readthrough_exons.pl", f("gtf"),
-        stdin=b"".join(sorted(set(detected.splitlines(keepends=True)))),
-    )
+    trimmed = write_lines(Path("trimmed.gtf"), readthrough.remove_exons(f("gtf"), sorted(detected)))
     refs = write_lines(Path("readthrough-matches.gtf"), _rename_readthrough(first))
-    tlf = gffread(tools, "--tlf", stdin=refs.read_bytes() + trimmed)
+    tlf = gffread(tools, "--tlf", stdin=refs.read_bytes() + trimmed.read_bytes())
     filtered = tools.perl("filter_by_score.pl", config.genome, stdin=tlf, stderr=f("WAM_THRESHOLD.txt"))
     result = write_bytes(f("spliceFiltered.gtf"), gffread(tools, "-T", stdin=filtered))
     if result.stat().st_size == 0:

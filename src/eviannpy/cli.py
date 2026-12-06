@@ -16,7 +16,7 @@ from .tools import Tools
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description="Build an EviAnn annotation from RNA reads and protein evidence.")
     result.add_argument("-g", "--genome", type=Path, required=True)
-    result.add_argument("-p", "--proteins", type=Path, required=True)
+    result.add_argument("-p", "--proteins", type=Path)
     result.add_argument("-r", "--rnaseq", type=Path)
     result.add_argument("-e", "--est", type=Path)
     result.add_argument("-c", "--cds", type=Path)
@@ -55,10 +55,9 @@ def _stage(driver: Driver, name: str, action, inputs: dict[str, Path],
     driver.run(Stage(name, action, inputs, outputs, frozenset(nonempty_outputs)))
 
 
-def _annotate(args: argparse.Namespace, genome: Path, proteins: Path,
-              checkpoint: dict[str, Path] | None) -> None:
+def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
+              checkpoint: dict[str, Path] | None, tools: Tools) -> None:
     root = args.workdir
-    tools = Tools(root / "eviannpy.log", args.tool_dir, args.verbose)
     tools.env.setdefault("PERL_HASH_SEED", "0")
     tools.env.setdefault("PERL_PERTURB_KEYS", "0")
     scratch = root / ".eviannpy"
@@ -72,7 +71,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path,
     if checkpoint is None:
         libraries = load_manifest(manifest) if manifest else []
         names |= evidence.required_tools(libraries, related)
-    if args.cds is None:
+    if args.cds is None or proteins is None:
         names |= {"snap", "fathom", "forge", "gff3_to_zff.pl", "hmm-assembler.pl"}
     versions = tools.preflight(names)
     options = {
@@ -85,7 +84,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path,
     with tools.log.open("a") as log:
         print(json.dumps({"argv": sys.argv, "options": options, "checkpoint": str(args.checkpoint)}), file=log)
     driver = Driver(root, options)
-    config = Inputs(Path(genome.name), Path(proteins.name), args.threads, options["max_intron"],
+    config = Inputs(Path(genome.name), Path(proteins.name) if proteins else None, args.threads, options["max_intron"],
                     args.min_prot, args.lncrnamintpm, args.partial, Path("mito-contigs.txt"),
                     Path("input-external.gff3") if args.cds else None)
     if checkpoint is None:
@@ -97,13 +96,20 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path,
         mito = scratch / "empty-mito-contigs.txt"
         mito.touch()
         common[str(config.mito)] = mito
-    merged_inputs = checkpoint | common | {proteins.name: proteins}
+    protein_input = {proteins.name: proteins} if proteins else {}
+    merged_inputs = checkpoint | common | protein_input
+    raw_alignment = checkpoint.get(config.protein_alignment.name)
+    overlay = config.external is not None and raw_alignment is not None and nonempty(raw_alignment)
+    cds_only = config.external is not None and not overlay
     if config.external:
         merged_inputs[str(config.external)] = args.cds.resolve()
     essentials = _outputs(config, "k.gff u.gff palign.fixed.gff palign.all.gff spliceFiltered.gtf "
                          "all.combined.gtf protref.all.annotated.class.gff coding.pwm fixed_cds.txt")
     merge_outputs = essentials.copy()
-    if config.external is None:
+    if cds_only:
+        predicted = config.cds_proteins.name
+        merge_outputs[predicted] = predicted
+    if not overlay:
         for suffix in ("k.gff", "u.gff"):
             name = config.file(suffix).name
             merge_outputs[name] = f".eviannpy/merge-{name}"
@@ -114,16 +120,18 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path,
             "best_unused_proteins.gff u.cds.gff j_proteins.gtf protref.all.annotated.gtf broken_ref.faa "
             "good_cds.fa broken_cds.fa broken_cds.blastp",
         )
-        if config.external:
+        if overlay:
             merge_outputs |= _outputs(config, "protref.all.selected.gtf protref.all.selected.class.gff")
             merge_outputs["cds-candidates.trmap"] = "cds-candidates.trmap"
     _stage(driver, "merge", partial(merge.run, config, tools), merged_inputs, merge_outputs,
            _outputs(config, "k.gff spliceFiltered.gtf palign.all.gff"))
 
-    if config.external is None:
-        snap_inputs = common | {proteins.name: proteins} | {
+    if not overlay:
+        snap_inputs = common | protein_input | {
             name: root / merge_outputs[name] for name in essentials
         }
+        if cds_only:
+            snap_inputs[predicted] = root / predicted
         snap_outputs = _outputs(config, "k.gff u.gff")
         if args.debug:
             snap_outputs |= _outputs(config, "snap.combined.gtf snap.filtered.gff spliceFiltered.nomatch.gtf")
@@ -144,9 +152,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path,
 
     annotation_prefix = "pseudo_label"
     if args.functional:
-        swissprot = args.swissprot or root / "uniprot_sprot.fasta"
-        if not nonempty(swissprot):
-            raise ValueError("Functional annotation requires a Swiss-Prot FASTA via -s")
+        swissprot = finalize.swissprot_reference(tools, root, args.swissprot)
         annotation_prefix = "functional_note.pseudo_label"
         functional_outputs = _outputs(config, "functional_note.pseudo_label.gff functional_note.proteins.fasta "
                                       "functional_note.transcripts.fasta")
@@ -180,10 +186,13 @@ def main(argv: list[str] | None = None) -> int:
             if source and not nonempty(source):
                 raise ValueError(f"Input file is empty or missing: {source}")
         genome = args.genome.resolve()
-        proteins = args.proteins.resolve()
-        checkpoint = load_checkpoint(args.checkpoint, genome, proteins) if args.checkpoint else None
         with lock_workdir(args.workdir):
-            _annotate(args, genome, proteins, checkpoint)
+            tools = Tools(args.workdir / "eviannpy.log", args.tool_dir, args.verbose)
+            proteins = args.proteins.resolve() if args.proteins else None
+            if proteins is None and args.cds is None:
+                proteins = finalize.swissprot_reference(tools, args.workdir, args.swissprot)
+            checkpoint = load_checkpoint(args.checkpoint, genome, proteins) if args.checkpoint else None
+            _annotate(args, genome, proteins, checkpoint, tools)
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         print(f"eviannpy: {error}", file=sys.stderr)
         return 1

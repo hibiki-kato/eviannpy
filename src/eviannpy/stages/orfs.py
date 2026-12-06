@@ -52,10 +52,46 @@ def transcript_only_cds(config: Inputs, tools: Tools) -> Path:
                 yield row
 
     source = write_lines(Path("noninternal.gff"), noninternal())
-    coding = tools.perl("add_cds_to_gff.pl", source, f("u.gff"))
+    coding = write_lines(Path("projected-cds.tlf"), project_cds(tools, source, f("u.gff")))
     formatted = gffread(tools, "-C", stdin=coding).decode().splitlines()
     output_rows = features(formatted)
     return write_lines(output, (replace(row, kind="gene") if row.kind == "mRNA" else row for row in output_rows))
+
+
+def project_cds(tools: Tools, predicted: Path, transcripts: Path):
+    regions = {}
+    for row in features(gffread(tools, "--tlf", predicted).decode().splitlines()):
+        attrs = row.attrs
+        if "CDS" in attrs and "CDSphase" in attrs:
+            regions[row.seqid] = tuple(map(int, attrs["CDS"].split(":")))
+    for row in features(gffread(tools, "--tlf", transcripts).decode().splitlines()):
+        attr = row.attrs
+        span = regions.get(attr.get("ID"))
+        if span is None:
+            yield str(row)
+            continue
+        exons = [tuple(map(int, exon.split("-"))) for exon in attr["exons"].split(",")]
+        start, end = _genomic_cds(exons, row.strand, *span)
+        columns = row.annotation.split(";")
+        annotation = ";".join((*columns[:3], f"CDS={start}:{end}", "CDSphase=0", columns[3]))
+        yield str(replace(row, kind="mRNA", annotation=annotation)).replace("_lncRNA", "")
+
+
+def _genomic_cds(exons: list[tuple[int, int]], strand: str, start: int, end: int) -> tuple[int, int]:
+    if strand == "-":
+        length = sum(hi - lo + 1 for lo, hi in exons)
+        start, end = length - end + 1, length - start + 1
+    offset = 1
+    mapped_start = mapped_end = 0
+    for lo, hi in exons:
+        stop = offset + hi - lo
+        if not mapped_start and start <= stop:
+            mapped_start = lo + start - offset
+        if offset <= end <= stop:
+            mapped_end = lo + end - offset
+            break
+        offset = stop + 1
+    return mapped_start, mapped_end
 
 
 def repair_broken_cds(

@@ -8,7 +8,7 @@ from ..tools import Tools
 @dataclass(frozen=True)
 class Inputs:
     genome: Path
-    proteins: Path
+    proteins: Path | None
     threads: int
     max_intron: int
     min_prot: int
@@ -22,7 +22,15 @@ class Inputs:
 
     @property
     def unique_proteins(self) -> Path:
-        return Path(f"{self.proteins.name}.uniq")
+        return Path(f"{self.proteins.name if self.proteins else ''}.uniq")
+
+    @property
+    def protein_alignment(self) -> Path:
+        return self.file(f"{self.unique_proteins}.palign.gff")
+
+    @property
+    def cds_proteins(self) -> Path:
+        return Path(f"{self.proteins.name if self.proteins else ''}.cds")
 
 
 def compare(tools: Tools, reference: Path, query: Path, prefix: Path) -> Path:
