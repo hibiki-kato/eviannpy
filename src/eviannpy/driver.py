@@ -80,6 +80,9 @@ class Driver:
             if stale.is_dir() and not stale.is_symlink():
                 shutil.rmtree(stale)
         pending_marker.unlink(missing_ok=True)
+        for destination in stage.outputs.values():
+            target = self.root / destination
+            target.with_name(target.name + ".tmp").unlink(missing_ok=True)
 
         signature = {
             "stage": stage.name, "version": __version__, "upstream": UPSTREAM_PIN,

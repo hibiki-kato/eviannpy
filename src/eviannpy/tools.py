@@ -12,6 +12,7 @@ VERSION_FLAGS = {
     "blastp": "-version",
     "gffcompare": "--version",
     "gffread": "--version",
+    "makeblastdb": "-version",
     "perl": "-v",
     "ufasta": "--version",
     "TransDecoder.LongOrfs": "--version",
@@ -39,7 +40,7 @@ class Tools:
             if name == "perl":
                 versions[name] = self.run("perl", "-e", 'print "$^V"').decode().strip()
             else:
-                versions[name] = self.run(name, VERSION_FLAGS[name]).decode().strip()
+                versions[name] = self.run(name, VERSION_FLAGS[name], merge_stderr=True).decode().strip()
         with self.log.open("a") as stream:
             print(json.dumps({"tools": versions}, sort_keys=True), file=stream)
         return versions
@@ -52,6 +53,7 @@ class Tools:
         stderr: Path | None = None,
         env: dict[str, str] | None = None,
         cwd: Path | None = None,
+        merge_stderr: bool = False,
     ) -> bytes:
         args = [str(arg) for arg in command]
         if self.verbose:
@@ -63,6 +65,8 @@ class Tools:
             input_file = stack.enter_context(stdin.open("rb")) if isinstance(stdin, Path) else None
             output_file = stack.enter_context(stdout.open("wb")) if stdout else subprocess.PIPE
             error_file = stack.enter_context(stderr.open("wb")) if stderr else log
+            if merge_stderr:
+                error_file = subprocess.STDOUT
             completed = subprocess.run(
                 args, stdin=input_file, input=stdin if isinstance(stdin, bytes) else None,
                 stdout=output_file, stderr=error_file, env=self.env | (env or {}),
