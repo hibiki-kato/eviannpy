@@ -1,8 +1,12 @@
 # Toolchain
 
-Every external tool comes from conda-forge and bioconda, pinned in
+Every external tool comes from conda-forge and bioconda through
 [`environment.yml`](../environment.yml). Nothing is compiled or downloaded
-outside conda.
+outside conda. The tools that decide the annotation are pinned: HISAT2,
+StringTie, miniprot, minimap2, BLAST, SNAP, TransDecoder, gffread, and
+gffcompare. samtools, coreutils, Perl, and wget only convert, sort, or
+download data, so conda picks a version that fits each platform. The
+weekly CI run would show if one of them changed a score.
 
 ```sh
 git submodule update --init

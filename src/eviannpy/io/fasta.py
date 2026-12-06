@@ -1,10 +1,11 @@
 """FASTA operations that EviAnn delegates to its compiled ``ufasta`` tool.
 
-They reproduce the ``ufasta`` output byte for byte. A record name is the
-text between ``>`` and the first space or tab, possibly empty. Sequence
-lengths count every byte of a sequence line except the newline, so carriage
-returns and embedded blanks count. Unlike ``ufasta``, they accept a file
-whose last line has no newline.
+They reproduce the ``ufasta`` output byte for byte, with two exceptions:
+they accept a file whose last line has no newline, and a record name ends
+at any whitespace, including the carriage return of a CRLF header, as in
+the aligners. A name is the text between ``>`` and that whitespace,
+possibly empty. Sequence lengths count every byte of a sequence line except
+the newline, so carriage returns and embedded blanks count.
 """
 
 from collections.abc import Iterable, Iterator
@@ -12,7 +13,7 @@ from pathlib import Path
 import re
 
 
-_NAME = re.compile(rb"[^ \t]*")
+_NAME = re.compile(rb"\S*")
 
 
 def _lines(path: Path) -> Iterator[bytes]:

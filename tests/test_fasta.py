@@ -31,3 +31,12 @@ def test_extract_keeps_records_verbatim_in_input_order(tmp_path):
     names.write_text("c a\nzz\n")
     output = fasta.extract(path, fasta.read_names(names), tmp_path / "out.fa")
     assert output.read_bytes() == b">a desc text\nACGT\nAC\n\n>c  x y\nNNNN\r\nac\n>a\nTT\n"
+
+
+def test_crlf_header_name_has_no_carriage_return(tmp_path):
+    path = write(tmp_path, b">chr1 x\r\nAC\r\n>chr2\r\nG\r\n")
+    assert fasta.sizes(path) == [("chr1", 3), ("chr2", 2)]
+    names = tmp_path / "names.txt"
+    names.write_text("chr2\n")
+    output = fasta.extract(path, fasta.read_names(names), tmp_path / "out.fa")
+    assert output.read_bytes() == b">chr2\r\nG\r\n"
