@@ -36,9 +36,9 @@ later `--extra` feature import after optional functional annotation.
 
 The reference checkout is `hibiki-kato/eviann-nf-py` at `a32278f`.
 **Yes** identifies an output match on the checked input or a byte-identical
-helper. **Approximate** identifies useful code that still needs parity checks
+helper. **Approximate** identifies useful code that still needs comparison tests
 or changes. **Missing** identifies a gap in the old port. The Python port
-will use a function only after its parity tests pass.
+will use a function only after its comparison tests pass.
 
 | Planned stage | What the old port has | Reuse assessment for f39cb9b |
 | --- | --- | --- |

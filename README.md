@@ -1,8 +1,10 @@
 # eviannpy
 
-eviannpy is an unofficial Python derivative of EviAnn. It aims to
-make the annotation pipeline easier to read, debug, and test while reproducing
-the behavior of EviAnn `f39cb9b`. This repository currently contains the package
+eviannpy is an unofficial Python reimplementation of EviAnn designed to be
+easy to read, debug, and extend. It uses upstream EviAnn main at `f39cb9b` as
+the baseline and aims for annotation results that are as good or better.
+Annotation differences will be evaluated against RefSeq and recorded in
+`docs/known_differences.md`. This repository currently contains the package
 skeleton.
 
 The original EviAnn was developed by Aleksey V. Zimin, Daniela Puiu, Mihaela
