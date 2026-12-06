@@ -105,7 +105,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path, checkpoint
             "good_cds.fa broken_cds.fa broken_cds.blastp",
         )
         if config.external:
-            merge_outputs |= _outputs(config, "protref.all.selected.gtf")
+            merge_outputs |= _outputs(config, "protref.all.selected.gtf protref.all.selected.class.gff")
             merge_outputs["cds-candidates.trmap"] = "cds-candidates.trmap"
     _stage(driver, "merge", partial(merge.run, config, tools), merged_inputs, merge_outputs,
            _outputs(config, "k.gff spliceFiltered.gtf palign.all.gff"))

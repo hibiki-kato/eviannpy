@@ -53,6 +53,11 @@ def run(config: Inputs, tools: Tools) -> None:
     all_cds = [u_cds] if nonempty(u_cds) else []
     all_palign = write_bytes(f("palign.all.gff"), gffread(tools, palign, *all_cds))
     all_hits = compare(tools, all_palign, all_transcripts, f("protref.all"))
+    formatted = _class_filter(tools, all_palign, all_hits, f("protref.all.annotated.class.gff"))
+    # TransDecoder trains across the repair batch. Keep its training input
+    # independent of final candidate choices, which only affect their own loci.
+    repair_broken_cds(config, tools, all_palign, formatted, proteins)
+
     supporting = {}
     if config.external is not None:
         protein_reference = write_bytes(Path("protein-reference.gff"), gffread(tools, nonexternal, *all_cds))
@@ -64,10 +69,8 @@ def run(config: Inputs, tools: Tools) -> None:
         )
         selected = f("protref.all.selected.gtf")
         supporting = apply_candidates(all_hits, protein_hits, matches, names, selected)
-        all_hits = selected
+        formatted = _class_filter(tools, all_palign, selected, f("protref.all.selected.class.gff"))
 
-    formatted = _class_filter(tools, all_palign, all_hits, f("protref.all.annotated.class.gff"))
-    repair_broken_cds(config, tools, all_palign, formatted, proteins)
     final_combine(config, tools, all_palign, formatted, proteins)
     if supporting:
         count = suppress_used_proteins(f("k.gff"), supporting)
