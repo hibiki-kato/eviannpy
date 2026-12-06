@@ -12,7 +12,9 @@ Pertea, James A. Yorke, and Steven L. Salzberg. [EviAnn source](https://github.c
 Zimin et al. (2026), *Efficient evidence-based genome annotation with EviAnn*,
 Nature Methods 23, 1521–1527. [Paper](https://doi.org/10.1038/s41592-026-03156-0)
 
-Licensed under the [GNU General Public License v3.0](LICENSE).
+Copyright (C) 2026 eviannpy contributors. eviannpy is derived from EviAnn,
+copyright its authors and licensed under GPL-3.0. eviannpy is licensed
+under the [GNU General Public License v3.0 only](LICENSE).
 
 ## Install
 

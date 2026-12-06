@@ -9,7 +9,7 @@ description = "An unofficial standalone Python derivative of EviAnn"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy"]
-license = "GPL-3.0-or-later"
+license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 
 [project.scripts]

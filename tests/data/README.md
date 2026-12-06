@@ -18,7 +18,9 @@ fixtures cover the long-read and mixed-input paths only. The Iso-Seq case
 assembles the long reads separately from one paired RNA-seq library. The
 mix case assembles both input types together.
 
-The 96-protein subset comes from Swiss-Prot release 2026_03. The functional
+The 96-protein subset comes from Swiss-Prot release 2026_03 (The UniProt
+Consortium, https://www.uniprot.org), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The functional
 case uses a local `wget` mock to supply it, and the missing-evidence case
 uses the same mock to exercise upstream's download-failure diagnostic.
 Neither case makes a Swiss-Prot network request. The extra-feature model
