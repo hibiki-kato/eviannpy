@@ -146,6 +146,9 @@ the checksum marker. FASTA export gets a `build.success` marker.
 Checkpoint input checksums are verified before merge. These differences
 affect resume and provenance. RefSeq scoring does not apply to them.
 
+The Swiss-Prot download checks the server's TLS certificate, which
+upstream skips with `wget --no-check-certificate`.
+
 The wheel contains the Python implementation. The reference checkout
 supplies the pinned comparison. TransDecoder and SNAP's scripts run as
 separate tools from conda; see the [toolchain notes](toolchain.md) for
