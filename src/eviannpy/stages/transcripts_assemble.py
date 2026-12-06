@@ -6,7 +6,7 @@ import re
 from ..io.annotation import Feature
 from ..io.reads import Library, first_base
 from ..tools import Tools
-from .common import Inputs, write_lines
+from .common import EvidenceInputs, write_lines
 
 
 _CIGAR = re.compile(r"(\d+)([A-Z=])")
@@ -31,7 +31,7 @@ def sample_gtfs(bams: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(f"{name}.gtf" for name in bams if "_lr." not in name)
 
 
-def run(config: Inputs, tools: Tools, libraries: list[Library], related: Path | None) -> None:
+def run(config: EvidenceInputs, tools: Tools, libraries: list[Library], related: Path | None) -> None:
     if related is not None:
         _related_transcripts(config, tools, related)
     for library in libraries:
@@ -60,7 +60,7 @@ def run(config: Inputs, tools: Tools, libraries: list[Library], related: Path | 
                 write_lines(gtfs, _expressed(assembly))
 
 
-def _short_alignments(config: Inputs, tools: Tools, library: Library, output: Path) -> None:
+def _short_alignments(config: EvidenceInputs, tools: Tools, library: Library, output: Path) -> None:
     short = library.paths[:2] if library.kind == "mix" else library.paths
     expected = {"fasta": b">", "fastq": b"@"}
     marker = first_base(short[0])
@@ -80,7 +80,7 @@ def _short_alignments(config: Inputs, tools: Tools, library: Library, output: Pa
     _sort_bam(config, tools, unsorted, output)
 
 
-def _sort_bam(config: Inputs, tools: Tools, path: Path, output: Path) -> None:
+def _sort_bam(config: EvidenceInputs, tools: Tools, path: Path, output: Path) -> None:
     tools.run("samtools", "sort", "-@", config.threads, "-m", "1G", path, "-T", "sts", "-O", "bam", stdout=output)
 
 
@@ -97,7 +97,7 @@ def _expressed(lines: Iterator[str]) -> Iterator[str]:
             yield line.rstrip("\n")
 
 
-def _minimap_sam(config: Inputs, tools: Tools, reads: Path, preset: str, output: Path) -> Path:
+def _minimap_sam(config: EvidenceInputs, tools: Tools, reads: Path, preset: str, output: Path) -> Path:
     if first_base(reads) not in {b">", b"@"}:
         raise ValueError(f"Expected a FASTA or FASTQ file: {reads}")
     sizes = tools.run("ufasta", "sizes", "-H", stdin=config.genome).decode().splitlines()
@@ -113,14 +113,14 @@ def _minimap_sam(config: Inputs, tools: Tools, reads: Path, preset: str, output:
     return output
 
 
-def _long_alignments(config: Inputs, tools: Tools, reads: Path, output: Path, preset: str) -> None:
+def _long_alignments(config: EvidenceInputs, tools: Tools, reads: Path, output: Path, preset: str) -> None:
     sam = _minimap_sam(config, tools, reads, preset, output.with_suffix(".sam"))
     bam = output.with_suffix(".unsorted.bam")
     tools.run(*_VIEW_SAM, stdin=sam, stdout=bam)
     _sort_bam(config, tools, bam, output)
 
 
-def _related_transcripts(config: Inputs, tools: Tools, reads: Path) -> None:
+def _related_transcripts(config: EvidenceInputs, tools: Tools, reads: Path) -> None:
     native = _minimap_sam(config, tools, reads, "splice:hq", Path("tissue0.sam"))
     raw = Path("tissue0.bam")
     tools.run(*_VIEW_SAM, stdin=native, stdout=raw)

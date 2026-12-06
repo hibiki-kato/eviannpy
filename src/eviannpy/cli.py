@@ -9,7 +9,7 @@ from . import UPSTREAM_PIN, __version__
 from .driver import Driver, Stage, load_checkpoint, lock_workdir, nonempty
 from .io.reads import load_manifest
 from .stages import ab_initio, evidence, finalize, merge
-from .stages.common import Inputs
+from .stages.common import EvidenceInputs, EvidenceMode, Inputs
 from .tools import Tools
 
 
@@ -55,6 +55,20 @@ def _stage(driver: Driver, name: str, action, inputs: dict[str, Path],
     driver.run(Stage(name, action, inputs, outputs, frozenset(nonempty_outputs)))
 
 
+def _evidence_mode(external: Path | None, genome: Path, proteins: Path | None,
+                   checkpoint: dict[str, Path] | None) -> EvidenceMode | None:
+    if external is None:
+        return EvidenceMode.PROTEIN_ONLY
+    if proteins is None:
+        return EvidenceMode.EXTERNAL_CDS_ONLY
+    if checkpoint is None:
+        return None
+    alignment = checkpoint.get(f"{genome.name}.{proteins.name}.uniq.palign.gff")
+    if alignment is not None and nonempty(alignment):
+        return EvidenceMode.PROTEIN_AND_EXTERNAL_CDS
+    return EvidenceMode.EXTERNAL_CDS_ONLY
+
+
 def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
               checkpoint: dict[str, Path] | None, tools: Tools) -> None:
     root = args.workdir
@@ -71,8 +85,10 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
     if checkpoint is None:
         libraries = load_manifest(manifest) if manifest else []
         names |= evidence.required_tools(libraries, related)
-    if args.cds is None or proteins is None:
-        names |= {"snap", "fathom", "forge", "gff3_to_zff.pl", "hmm-assembler.pl"}
+    snap_tools = {"snap", "fathom", "forge", "gff3_to_zff.pl", "hmm-assembler.pl"}
+    mode = _evidence_mode(args.cds, genome, proteins, checkpoint)
+    if mode is not None and mode.runs_snap:
+        names |= snap_tools
     versions = tools.preflight(names)
     options = {
         "threads": args.threads, "max_intron": _max_intron(tools, genome, args.max_intron, args.ploidy),
@@ -84,11 +100,21 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
     with tools.log.open("a") as log:
         print(json.dumps({"argv": sys.argv, "options": options, "checkpoint": str(args.checkpoint)}), file=log)
     driver = Driver(root, options)
-    config = Inputs(Path(genome.name), Path(proteins.name) if proteins else None, args.threads, options["max_intron"],
-                    args.min_prot, args.lncrnamintpm, args.partial, Path("mito-contigs.txt"),
-                    Path("input-external.gff3") if args.cds else None)
+    evidence_args = (Path(genome.name), Path(proteins.name) if proteins else None, args.threads, options["max_intron"])
     if checkpoint is None:
-        checkpoint = evidence.prepare(driver, config, tools, genome, proteins, libraries, manifest, related)
+        checkpoint = evidence.prepare(driver, EvidenceInputs(*evidence_args), tools, genome, proteins,
+                                      libraries, manifest, related)
+    if mode is None:
+        # Fresh protein alignments can be empty even when both inputs were supplied.
+        mode = _evidence_mode(args.cds, genome, proteins, checkpoint)
+        if mode.runs_snap:
+            driver = Driver(root, options | {"tools": versions | tools.preflight(snap_tools)})
+    config = Inputs(*evidence_args, args.min_prot, args.lncrnamintpm, args.partial,
+                    Path("mito-contigs.txt"), Path("input-external.gff3") if args.cds else None, mode)
+    if config.mode is EvidenceMode.PROTEIN_ONLY:
+        raw_alignment = checkpoint.get(config.protein_alignment.name)
+        if raw_alignment is None or not nonempty(raw_alignment):
+            raise RuntimeError("No protein alignments or external CDSs found, please check your inputs!")
     common = {genome.name: genome}
     if args.mito_contigs:
         common[str(config.mito)] = args.mito_contigs.resolve()
@@ -98,18 +124,15 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
         common[str(config.mito)] = mito
     protein_input = {proteins.name: proteins} if proteins else {}
     merged_inputs = checkpoint | common | protein_input
-    raw_alignment = checkpoint.get(config.protein_alignment.name)
-    overlay = config.external is not None and raw_alignment is not None and nonempty(raw_alignment)
-    cds_only = config.external is not None and not overlay
     if config.external:
         merged_inputs[str(config.external)] = args.cds.resolve()
     essentials = _outputs(config, "k.gff u.gff palign.fixed.gff palign.all.gff spliceFiltered.gtf "
                          "all.combined.gtf protref.all.annotated.class.gff coding.pwm fixed_cds.txt")
     merge_outputs = essentials.copy()
-    if cds_only:
+    if config.mode is EvidenceMode.EXTERNAL_CDS_ONLY:
         predicted = config.cds_proteins.name
         merge_outputs[predicted] = predicted
-    if not overlay:
+    if config.mode.runs_snap:
         for suffix in ("k.gff", "u.gff"):
             name = config.file(suffix).name
             merge_outputs[name] = f".eviannpy/merge-{name}"
@@ -120,17 +143,17 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
             "best_unused_proteins.gff u.cds.gff j_proteins.gtf protref.all.annotated.gtf broken_ref.faa "
             "good_cds.fa broken_cds.fa broken_cds.blastp",
         )
-        if overlay:
+        if config.mode is EvidenceMode.PROTEIN_AND_EXTERNAL_CDS:
             merge_outputs |= _outputs(config, "protref.all.selected.gtf protref.all.selected.class.gff")
             merge_outputs["cds-candidates.trmap"] = "cds-candidates.trmap"
     _stage(driver, "merge", partial(merge.run, config, tools), merged_inputs, merge_outputs,
            _outputs(config, "k.gff spliceFiltered.gtf palign.all.gff"))
 
-    if not overlay:
+    if config.mode.runs_snap:
         snap_inputs = common | protein_input | {
             name: root / merge_outputs[name] for name in essentials
         }
-        if cds_only:
+        if config.mode is EvidenceMode.EXTERNAL_CDS_ONLY:
             snap_inputs[predicted] = root / predicted
         snap_outputs = _outputs(config, "k.gff u.gff")
         if args.debug:

@@ -5,7 +5,7 @@ from ..driver import Driver, Stage
 from ..io.reads import Library
 from ..tools import Tools
 from . import protein2genome, transcripts_assemble, transcripts_merge
-from .common import Inputs
+from .common import EvidenceInputs
 
 
 def required_tools(libraries: list[Library], related: Path | None) -> set[str]:
@@ -18,7 +18,7 @@ def required_tools(libraries: list[Library], related: Path | None) -> set[str]:
 
 
 def prepare(
-    driver: Driver, config: Inputs, tools: Tools, genome: Path, proteins: Path | None,
+    driver: Driver, config: EvidenceInputs, tools: Tools, genome: Path, proteins: Path | None,
     libraries: list[Library], manifest: Path | None, related: Path | None,
 ) -> dict[str, Path]:
     genome_input = {genome.name: genome}

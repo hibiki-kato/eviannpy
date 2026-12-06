@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import Enum, auto
 from pathlib import Path
 
 from ..integrate.candidates import read_candidates
@@ -8,17 +9,22 @@ from ..model import Transcript
 from ..tools import Tools
 
 
+class EvidenceMode(Enum):
+    PROTEIN_ONLY = auto()
+    PROTEIN_AND_EXTERNAL_CDS = auto()
+    EXTERNAL_CDS_ONLY = auto()
+
+    @property
+    def runs_snap(self) -> bool:
+        return self is not EvidenceMode.PROTEIN_AND_EXTERNAL_CDS
+
+
 @dataclass(frozen=True)
-class Inputs:
+class EvidenceInputs:
     genome: Path
     proteins: Path | None
     threads: int
     max_intron: int
-    min_prot: int
-    lnc_min_tpm: float
-    partial: bool
-    mito: Path
-    external: Path | None
 
     def file(self, ext: str) -> Path:
         return self.genome.with_name(f"{self.genome.name}.{ext}")
@@ -30,6 +36,16 @@ class Inputs:
     @property
     def protein_alignment(self) -> Path:
         return self.file(f"{self.unique_proteins}.palign.gff")
+
+
+@dataclass(frozen=True)
+class Inputs(EvidenceInputs):
+    min_prot: int
+    lnc_min_tpm: float
+    partial: bool
+    mito: Path
+    external: Path | None
+    mode: EvidenceMode
 
     @property
     def cds_proteins(self) -> Path:

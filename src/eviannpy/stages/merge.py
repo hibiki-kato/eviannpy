@@ -9,7 +9,7 @@ from ..io.reads import fasta_sequences
 from ..tools import Tools
 from . import readthrough, splice_models
 from .annotation_filters import filter_by_abundance, filter_by_class
-from .common import Inputs, combine, compare, final_combine, gffread, ids, names_table, write_bytes, write_ids
+from .common import EvidenceMode, Inputs, combine, compare, final_combine, gffread, ids, names_table, write_bytes, write_ids
 from .orfs import repair_broken_cds, transcript_only_cds
 from .splice_filter import first_pass_references, prepare_transcripts, splice_filter, train_splice_models
 
@@ -17,17 +17,13 @@ from .splice_filter import first_pass_references, prepare_transcripts, splice_fi
 def run(config: Inputs, tools: Tools) -> None:
     f = config.file
     palign = f("palign.fixed.gff")
-    raw = config.protein_alignment
-    candidate_integration = config.external is not None and nonempty(raw)
-    if nonempty(raw):
-        write_bytes(palign, gffread(tools, "-F", raw))
-        proteins = config.proteins
-    elif config.external is not None:
-        _external_alignments(config, tools, palign, overlay=False)
+    if config.mode is EvidenceMode.EXTERNAL_CDS_ONLY:
+        _external_alignments(config, tools, palign)
         proteins = config.cds_proteins
         tools.run("gffread", "-y", proteins, "-g", config.genome, config.external)
     else:
-        raise RuntimeError("No protein alignments or external CDSs found, please check your inputs!")
+        write_bytes(palign, gffread(tools, "-F", config.protein_alignment))
+        proteins = config.proteins
     empty = Path("empty")
     empty.touch()
 
@@ -55,7 +51,7 @@ def run(config: Inputs, tools: Tools) -> None:
     proteins_j = _junction_proteins(config, tools, splice_hits, palign, best_unused)
     nonexternal = write_bytes(Path("without-external.gff"), palign.read_bytes())
     native_cds = []
-    if candidate_integration:
+    if config.mode is EvidenceMode.PROTEIN_AND_EXTERNAL_CDS:
         if nonempty(u_cds):
             native_cds.append(write_bytes(Path("transcript-candidates.gff"), u_cds.read_bytes()))
         proteins = _merge_external(config, tools, palign, best_unused, abundance_filtered, u_cds)
@@ -70,7 +66,7 @@ def run(config: Inputs, tools: Tools) -> None:
     formatted = _class_filter(tools, all_palign, all_hits, f("protref.all.annotated.class.gff"))
     pools, supporting = {}, {}
     candidate_alignments = all_palign
-    if candidate_integration:
+    if config.mode is EvidenceMode.PROTEIN_AND_EXTERNAL_CDS:
         protein_reference = write_bytes(Path("protein-reference.gff"), gffread(tools, nonexternal, *native_cds))
         protein_hits = compare(tools, protein_reference, all_transcripts, Path("protein-reference"))
         candidate_alignments = write_bytes(Path("candidate-alignments.gff"), gffread(tools, palign, *native_cds))
@@ -175,19 +171,20 @@ def _junction_proteins(config: Inputs, tools: Tools, annotated: Path, palign: Pa
     return write_lines(config.file("j_proteins.gtf"), (replace(row, source="EviAnnP") for row in rows))
 
 
-def _external_alignments(config: Inputs, tools: Tools, output: Path, *, overlay: bool) -> Path:
+def _external_alignments(config: Inputs, tools: Tools, output: Path) -> Path:
+    tagged = config.mode is EvidenceMode.PROTEIN_AND_EXTERNAL_CDS
     def cds_as_exons():
         for row in read_features(config.external):
             if row.kind == "CDS":
-                if not overlay and row.strand not in {"+", "-"}:
+                if not tagged and row.strand not in {"+", "-"}:
                     row = replace(row, strand="+")
                 yield row
                 yield replace(row, kind="exon")
 
     rows = write_lines(Path("external-cds-exons.gff"), cds_as_exons())
-    options = ("-J", "-g", config.genome) if overlay else ()
+    options = ("-J", "-g", config.genome) if tagged else ()
     clean = gffread(tools, "-F", *options, stdin=rows)
-    suffix = "_EXTERNAL" if overlay else ""
+    suffix = "_EXTERNAL" if tagged else ""
 
     def external_ids():
         parents = {}
@@ -208,13 +205,13 @@ def _external_alignments(config: Inputs, tools: Tools, output: Path, *, overlay:
                 row = row.with_gff_attributes(ID=row.attrs["ID"], geneID=row.attrs["ID"],
                                               identity="100.00", similarity="100.00")
                 row = replace(row, kind="gene")
-            yield replace(row, source="EviAnnE") if overlay else row
+            yield replace(row, source="EviAnnE") if tagged else row
     return write_lines(output, external_alignment())
 
 
 def _merge_external(config: Inputs, tools: Tools, palign: Path, unused: Path, transcripts: Path, u_cds: Path) -> Path:
     f = config.file
-    external = _external_alignments(config, tools, f("palign.ext.gff"), overlay=True)
+    external = _external_alignments(config, tools, f("palign.ext.gff"))
     external_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, config.external)
     merged_proteins = write_bytes(Path(f"{config.proteins.name}.all"), external_proteins + config.unique_proteins.read_bytes())
     coding = write_bytes(Path("annotated-and-unused.gff"), f("k.gff").read_bytes() + unused.read_bytes())

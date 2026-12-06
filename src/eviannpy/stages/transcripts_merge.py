@@ -7,14 +7,14 @@ import re
 from ..io.annotation import Feature
 from ..io.reads import fasta_sequences
 from ..tools import Tools
-from .common import Inputs, write_lines
+from .common import EvidenceInputs, write_lines
 
 
 _CIGAR = re.compile(r"(\d+)([A-Z=])")
 _TRANSCRIPT_ID = re.compile(r'transcript_id "([^"]+)";')
 
 
-def run(config: Inputs, tools: Tools, bams: tuple[str, ...], gtfs: tuple[str, ...]) -> None:
+def run(config: EvidenceInputs, tools: Tools, bams: tuple[str, ...], gtfs: tuple[str, ...]) -> None:
     genome = fasta_sequences(config.genome)
 
     def count(bam: str) -> Counter:

@@ -6,13 +6,13 @@ import re
 
 from ..io.annotation import Feature, write_lines
 from ..tools import Tools
-from .common import Inputs
+from .common import EvidenceInputs
 
 
 _ALIGNMENT = re.compile(r"^ID=\S+;Rank=\S+;Identity=(\d+\.\d+);Positive=(\d+\.\d+);.*Target=(\S+)\s\d+\s\d+$")
 
 
-def deduplicate(config: Inputs, tools: Tools) -> None:
+def deduplicate(config: EvidenceInputs, tools: Tools) -> None:
     records = tools.run("ufasta", "one", stdin=config.proteins).decode()
     sequence_table = Path("protein-sequences.txt")
     with sequence_table.open("w") as table:
@@ -31,7 +31,7 @@ def deduplicate(config: Inputs, tools: Tools) -> None:
             print(name.replace(":", "_"), sequence.replace(":", "_"), sep="\n", file=out)
 
 
-def align(config: Inputs, tools: Tools) -> None:
+def align(config: EvidenceInputs, tools: Tools) -> None:
     kmer = 6 if config.genome.stat().st_size > 1_000_000_000 else 5
     with tools.lines("miniprot", "-p", 0.95, "-N", 20, "-k", kmer, "-t", config.threads,
                      "-G", config.max_intron, "--gff", config.genome, config.unique_proteins) as rows:

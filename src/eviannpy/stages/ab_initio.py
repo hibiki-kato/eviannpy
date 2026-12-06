@@ -7,7 +7,7 @@ from ..driver import nonempty
 from ..io.annotation import features, read_features, write_lines
 from ..tools import Tools
 from .splice_models import masked_fasta
-from .common import Inputs, compare, final_combine, gffread, ids, write_bytes, write_ids
+from .common import EvidenceMode, Inputs, compare, final_combine, gffread, ids, write_bytes, write_ids
 
 
 _TRAINING_MODEL = re.compile(
@@ -64,7 +64,7 @@ def run(config: Inputs, tools: Tools) -> None:
     annotated = write_bytes(Path("all-with-snap.gff"), native + modeled.read_bytes())
     alignments = write_bytes(Path("palign-with-snap.gff"), f("palign.all.gff").read_bytes() + prediction.read_bytes())
     snap_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, prediction)
-    supplied_proteins = config.cds_proteins if config.cds_proteins.exists() else config.proteins
+    supplied_proteins = config.cds_proteins if config.mode is EvidenceMode.EXTERNAL_CDS_ONLY else config.proteins
     proteins = write_bytes(Path("proteins-with-snap.faa"), supplied_proteins.read_bytes() + snap_proteins)
     write_bytes(f("k.gff.bak"), f("k.gff").read_bytes())
     final_combine(config, tools, alignments, annotated, proteins)
