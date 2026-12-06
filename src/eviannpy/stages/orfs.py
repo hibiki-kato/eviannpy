@@ -1,0 +1,91 @@
+from dataclasses import replace
+from pathlib import Path
+import re
+
+from ..driver import nonempty
+from ..io.annotation import features, read_features, write_lines
+from ..tools import Tools
+from .common import Inputs, gffread, write_bytes
+
+
+def _predict(
+    config: Inputs, tools: Tools, transcripts: Path, proteins: Path,
+    db: str, hits: Path,
+) -> None:
+    if not nonempty(transcripts) or not nonempty(proteins):
+        hits.touch()
+        return
+    tools.run("TransDecoder.LongOrfs", "-m", config.min_prot, "-S", "-t", transcripts,
+              stdout=Path(f"{db}.LongOrfs.out"))
+    orfs = Path(f"{transcripts}.transdecoder_dir") / "longest_orfs.pep"
+    if not nonempty(orfs):
+        hits.touch()
+        return
+    tools.run("makeblastdb", "-in", proteins, "-input_type", "fasta", "-dbtype", "prot", "-out", db,
+              stdout=Path(f"{db}.makeblastdb.out"))
+    tools.run("blastp", "-query", orfs, "-db", db, "-max_target_seqs", 1, "-outfmt", 6,
+              "-evalue", "0.000001", "-num_threads", config.threads, stdout=hits)
+    tools.run("TransDecoder.Predict", "-t", transcripts, "--single_best_only", "--retain_blastp_hits", hits,
+              stdout=Path(f"{db}.Predict.out"))
+
+
+def transcript_only_cds(config: Inputs, tools: Tools) -> Path:
+    f = config.file
+    output = f("u.cds.gff")
+    if not nonempty(f("u.gff")):
+        output.touch()
+        return output
+    transcripts = f("lncRNA.fa")
+    tools.run("gffread", "-g", config.genome, "-w", transcripts, f("u.gff"))
+    _predict(config, tools, transcripts, config.unique_proteins, "proteins", f("proteins.blastp"))
+    predicted = Path(f"{transcripts}.transdecoder.gff3")
+    if not nonempty(predicted):
+        output.touch()
+        return output
+
+    def noninternal():
+        keep = False
+        for row in read_features(predicted):
+            if row.kind == "gene":
+                keep = "ORF type:internal" not in row.annotation
+            if keep:
+                yield row
+
+    source = write_lines(Path("noninternal.gff"), noninternal())
+    coding = tools.perl("add_cds_to_gff.pl", source, f("u.gff"))
+    formatted = gffread(tools, "-C", stdin=coding).decode().splitlines()
+    output_rows = features(formatted)
+    return write_lines(output, (replace(row, kind="gene") if row.kind == "mRNA" else row for row in output_rows))
+
+
+def repair_broken_cds(
+    config: Inputs, tools: Tools, alignments: Path, annotated: Path, proteins: Path,
+) -> None:
+    f = config.file
+    tools.perl("check_cds.pl", config.genome, annotated, config.genome, config.mito,
+               stdin=alignments, stdout=Path("check_cds.out"))
+    for suffix in ("good_cds.fa", "broken_cds.fa", "broken_ref.txt"):
+        f(suffix + ".tmp").replace(f(suffix))
+    if nonempty(f("u.cds.gff")):
+        transdecoder_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, f("u.cds.gff"))
+        proteins = write_bytes(Path("repair-proteins.faa"), proteins.read_bytes() + transdecoder_proteins)
+    tools.run("ufasta", "extract", "-f", f("broken_ref.txt"), stdin=proteins, stdout=f("broken_ref.faa"))
+    hits = f("broken_cds.blastp")
+    _predict(config, tools, f("broken_cds.fa"), f("broken_ref.faa"), "broken_ref", hits)
+    hit_names = {line.split()[0] for line in hits.read_text().splitlines() if line.strip()}
+    bed = f("broken_cds.fa.transdecoder.bed")
+    if not nonempty(bed):
+        f("fixed_cds.txt").touch()
+        return
+
+    def repairs():
+        with bed.open() as table:
+            for line in table:
+                columns = line.split("\t")
+                if len(columns) < 8 or "ORF_type:internal" in columns[3]:
+                    continue
+                match = re.search(r"ID=(\S+);GENE", columns[3])
+                if match and match.group(1) in hit_names:
+                    yield f"{columns[0]} {columns[6]} {columns[7]}"
+
+    write_lines(f("fixed_cds.txt"), repairs())

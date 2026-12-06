@@ -1,0 +1,218 @@
+from dataclasses import replace
+from pathlib import Path
+
+from ..driver import nonempty
+from ..integrate.candidates import apply_candidates, suppress_used_proteins
+from ..io.annotation import features, read_features, write_lines
+from ..tools import Tools
+from .common import Inputs, combine, compare, final_combine, gffread, ids, names_table, write_bytes, write_ids
+from .orfs import repair_broken_cds, transcript_only_cds
+from .splice_filter import first_pass_references, prepare_transcripts, splice_filter, train_splice_models
+
+
+def run(config: Inputs, tools: Tools) -> None:
+    f = config.file
+    palign = f("palign.fixed.gff")
+    raw = f(f"{config.proteins.name}.uniq.palign.gff")
+    if not nonempty(raw):
+        raise RuntimeError("This checkpoint must include the protein alignments used to build it")
+    write_bytes(palign, gffread(tools, "-F", raw))
+    empty = Path("empty")
+    empty.touch()
+
+    annotated = prepare_transcripts(config, tools, palign)
+    filtered = _class_filter(tools, palign, annotated, Path("first-pass.annotated.gff"))
+    combine(config, tools, palign, filtered, empty, empty)
+    first_pass_references(config, tools)
+    train_splice_models(config, tools)
+    splice_filtered = splice_filter(config, tools, annotated, palign)
+    splice_hits = compare(tools, palign, splice_filtered, f("protref.spliceFiltered"))
+    matches = tools.perl("filter_by_class_code.pl", splice_hits, stdin=palign)
+    tools.perl("filter_by_local_abundance.pl", f("k.gff"), stdin=matches, stdout=f("transcripts_to_keep.txt"))
+    keep = set(f("transcripts_to_keep.txt").read_text().split())
+    restricted = write_lines(
+        Path("abundance-hits.gtf"), (row for row in read_features(splice_hits) if row.attrs.get("transcript_id") in keep),
+    )
+    restricted.replace(splice_hits)
+    second_input = write_bytes(Path("second-pass.annotated.gff"), gffread(tools, "-F", splice_hits))
+    combine(config, tools, palign, second_input, f("coding.pwm"), empty)
+
+    abundance_filtered = _remove_readthroughs(config, tools, splice_filtered)
+    best_unused = _unused_proteins(config, tools)
+    u_cds = transcript_only_cds(config, tools)
+    proteins_j = _junction_proteins(config, tools, splice_hits, palign, best_unused)
+    nonexternal = write_bytes(Path("without-external.gff"), palign.read_bytes())
+    proteins = config.proteins
+    if config.external is not None:
+        proteins = _merge_external(config, tools, palign, best_unused, abundance_filtered, u_cds)
+
+    combine_inputs = [abundance_filtered, proteins_j]
+    if nonempty(best_unused):
+        combine_inputs = [best_unused, proteins_j, abundance_filtered]
+    all_transcripts = write_bytes(f("all.combined.gtf"), gffread(tools, "-T", *combine_inputs))
+    all_cds = [u_cds] if nonempty(u_cds) else []
+    all_palign = write_bytes(f("palign.all.gff"), gffread(tools, palign, *all_cds))
+    all_hits = compare(tools, all_palign, all_transcripts, f("protref.all"))
+    supporting = {}
+    if config.external is not None:
+        protein_reference = write_bytes(Path("protein-reference.gff"), gffread(tools, nonexternal, *all_cds))
+        protein_hits = compare(tools, protein_reference, all_transcripts, Path("protein-reference"))
+        matches = Path("cds-candidates.trmap")
+        tools.run("trmap", all_palign, all_transcripts, stdout=matches)
+        names = dict(
+            line.split() for line in names_table(all_transcripts, Path("candidate-names.txt")).read_text().splitlines()
+        )
+        selected = f("protref.all.selected.gtf")
+        supporting = apply_candidates(all_hits, protein_hits, matches, names, selected)
+        all_hits = selected
+
+    formatted = _class_filter(tools, all_palign, all_hits, f("protref.all.annotated.class.gff"))
+    repair_broken_cds(config, tools, all_palign, formatted, proteins)
+    final_combine(config, tools, all_palign, formatted, proteins)
+    if supporting:
+        count = suppress_used_proteins(f("k.gff"), supporting)
+        print(f"Suppressed {count} protein-only models supported by an emitted external-CDS transcript", flush=True)
+
+
+def _class_filter(tools: Tools, palign: Path, annotation: Path, output: Path) -> Path:
+    matched = tools.perl("filter_by_class_code.pl", annotation, stdin=palign)
+    return write_bytes(output, gffread(tools, "-F", stdin=matched))
+
+
+def _remove_readthroughs(config: Inputs, tools: Tools, splice_filtered: Path) -> Path:
+    f = config.file
+
+    def evidence_ids():
+        tid = ""
+        for row in read_features(f("k.gff")):
+            if row.kind == "gene":
+                continue
+            a = row.attrs
+            if "evidence_transcript_id" in a:
+                tid = a["evidence_transcript_id"]
+                yield row.with_gff_attributes(ID=tid)
+            else:
+                yield row.with_gff_attributes(Parent=tid)
+
+    renamed = write_lines(Path("evidence-transcripts.gff"), evidence_ids())
+    clustered = gffread(tools, "--cluster-only", stdin=renamed)
+    tools.perl("detect_readthroughs.pl", stdin=clustered, stdout=f("readthroughs.txt"))
+    retained = gffread(tools, "--ids", f("transcripts_to_keep.txt"), splice_filtered)
+    return write_bytes(f("abundanceFiltered.spliceFiltered.gtf"),
+                       gffread(tools, "-T", "--nids", f("readthroughs.txt"), stdin=retained))
+
+
+def _unused_proteins(config: Inputs, tools: Tools) -> Path:
+    f = config.file
+    unused = f("unused_proteins.gff")
+    best = f("best_unused_proteins.gff")
+    if not nonempty(unused):
+        best.touch()
+        return best
+    for_scoring = write_lines(Path("unused-transcripts.gff"),
+                              (replace(row, kind="transcript") if row.kind == "gene" else row
+                               for row in read_features(unused)))
+    scores = f("protein_splice_scores.txt")
+    tools.perl("score_transcripts_with_hmms.pl", for_scoring, config.genome, f("coding.pwm"), f("neg.pwm"), 3,
+               stdout=scores)
+    introns = int(f("num_introns.txt").read_text())
+    column = 2 + int(introns >= 1024) + int(introns >= 4096)
+    threshold = float(f("WAM_THRESHOLD.txt").read_text().strip() or 0)
+    scores_by_id = {}
+    for line in scores.read_text().splitlines():
+        cols = line.split()
+        if len(cols) > column and cols[0] != "DEBUG":
+            scores_by_id[cols[0]] = float(cols[column]), float(cols[1])
+
+    def passing_rows():
+        keep = False
+        for row in read_features(unused):
+            if row.kind == "gene":
+                tid = row.attrs["ID"]
+                score, exonic = scores_by_id.get(tid, (0, 0))
+                keep = tid.endswith("_EXTERNAL") or (score > threshold and exonic > threshold)
+            if keep:
+                yield row
+
+    filtered = write_lines(f("unused_proteins.spliceFiltered.gff"), passing_rows())
+    clustered = gffread(tools, "--cluster-only", filtered, "-g", config.genome, "-V")
+    tools.perl("detect_readthroughs.pl", stdin=clustered, stdout=f("readthrough_proteins.txt"))
+    groups = {}
+    for row in features(gffread(tools, "-V", "--tlf", "-g", config.genome, filtered).decode().splitlines()):
+        a = row.attrs
+        if "CDSphase" in a:
+            groups.setdefault((a["exons"], row.seqid, row.strand), []).append(a["ID"])
+    copies = write_lines(Path("protein-copy-count.txt"), (f"{group[0]} {len(group)}" for group in groups.values()))
+    remaining = gffread(tools, "--nids", f("readthrough_proteins.txt"), "--cluster-only", "--tlf",
+                        "-g", config.genome, "-V", filtered)
+    tools.perl("filter_unused_proteins.pl", config.genome, filtered, copies, f("k.gff"), config.mito,
+               stdin=remaining, stdout=best)
+    return best
+
+
+def _junction_proteins(config: Inputs, tools: Tools, annotated: Path, palign: Path, unused: Path) -> Path:
+    junction_ids = write_ids(Path("junction-protein-ids.txt"), ids(annotated, "cmp_ref", "j"))
+    unused_ids = write_ids(Path("best-unused-ids.txt"), {
+        a["ID"] for row in read_features(unused) if "geneID" in (a := row.attrs) and "ID" in a
+    })
+    junctions = gffread(tools, "-T", "--ids", junction_ids, palign)
+    rows = features(gffread(tools, "-T", "--nids", unused_ids, stdin=junctions).decode().splitlines())
+    return write_lines(config.file("j_proteins.gtf"), (replace(row, source="EviAnnP") for row in rows))
+
+
+def _merge_external(config: Inputs, tools: Tools, palign: Path, unused: Path, transcripts: Path, u_cds: Path) -> Path:
+    f = config.file
+
+    def cds_as_exons():
+        for row in read_features(config.external):
+            if row.kind == "CDS":
+                yield row
+                yield replace(row, kind="exon")
+
+    rows = write_lines(Path("external-cds-exons.gff"), cds_as_exons())
+    clean = gffread(tools, "-F", "-J", "-g", config.genome, stdin=rows)
+
+    def external_ids():
+        parents = {}
+        for row in features(clean.decode().splitlines()):
+            a = row.attrs
+            if row.kind in {"transcript", "mRNA"}:
+                parents[a["ID"]] = f"{a['ID']}:{row.seqid}:{(row.start + row.end) / 2:.15g}_EXTERNAL"
+            elif row.kind.upper() == "CDS":
+                renamed = row.with_gff_attributes(Parent=parents[a["Parent"]])
+                yield replace(renamed, kind="CDS")
+                yield replace(renamed, kind="exon")
+
+    renamed = write_lines(Path("external-renamed.gff"), external_ids())
+
+    def external_alignment():
+        for row in features(gffread(tools, "-F", stdin=renamed).decode().splitlines()):
+            if row.kind == "transcript":
+                row = row.with_gff_attributes(ID=row.attrs["ID"], geneID=row.attrs["ID"],
+                                              identity="100.00", similarity="100.00")
+                row = replace(row, kind="gene")
+            yield replace(row, source="EviAnnE")
+
+    external = write_lines(f("palign.ext.gff"), external_alignment())
+    external_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, config.external)
+    merged_proteins = write_bytes(Path(f"{config.proteins.name}.all"), external_proteins + config.unique_proteins.read_bytes())
+    coding = write_bytes(Path("annotated-and-unused.gff"), f("k.gff").read_bytes() + unused.read_bytes())
+    match_k = compare(tools, coding, external, Path("externalk"))
+    match_t = compare(tools, transcripts, external, Path("externalt"))
+    in_loci = ids(match_k, "transcript_id", "c", "=") | ids(match_t, "transcript_id", "c", "=")
+    outside_loci = ids(match_k, "transcript_id", "u", "p", "o", "x", "s") - in_loci
+    accepted = write_ids(Path("external-keep.txt"), in_loci | outside_loci)
+    with palign.open("ab") as stream:
+        stream.write(gffread(tools, "-F", "--keep-exon-attrs", "--ids", accepted, external))
+    if outside_loci:
+        ids_file = write_ids(Path("external.noloci"), outside_loci)
+        extra_rows = features(gffread(tools, "-F", "--keep-exon-attrs", "--ids", ids_file, external).decode().splitlines())
+        with unused.open("a") as stream:
+            for row in extra_rows:
+                print(replace(row, kind="transcript") if row.kind == "gene" else row, file=stream)
+    if nonempty(u_cds):
+        overlapping = compare(tools, external, u_cds, Path("externalu"))
+        excluded = write_ids(Path("external-u-exclude.txt"), ids(overlapping, "transcript_id", "=", "k", "c", "j"))
+        new_cds = gffread(tools, "-F", "--keep-exon-attrs", "--nids", excluded, u_cds)
+        u_cds.write_bytes(new_cds)
+    return merged_proteins
