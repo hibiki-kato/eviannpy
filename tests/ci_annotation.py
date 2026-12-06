@@ -232,7 +232,8 @@ def _fasta_records(path: Path) -> list[str]:
     return hashes
 
 
-def snapshot(work: Path, scenario: Scenario, *, resolve_snap: bool = False) -> dict[str, list[str]]:
+def snapshot(work: Path, scenario: Scenario, *, resolve_snap: bool = False,
+             resolve_trimmed: bool = False) -> dict[str, list[str]]:
     if scenario.failure:
         return {"error": (work / "expected-error.txt").read_text().splitlines()}
     annotation = [f"genome.fna.{suffix}" for suffix in COMMON]
@@ -249,21 +250,27 @@ def snapshot(work: Path, scenario: Scenario, *, resolve_snap: bool = False) -> d
     if scenario.functional:
         annotation.extend(("genome.fna.functional_note.pseudo_label.gff",
                            "genome.fna.functional_note.pseudo_label.extra.gff"))
-    references = {}
-    if scenario.suite == "rna":
+    references, result = {}, {}
+    if scenario.suite == "rna" or resolve_trimmed and not scenario.checkpoint:
         merged = load(work / "genome.fna.merged.gtf", intermediate=True)
         references["evidence_transcript_id"] = {
             model.id: (model.location, model.exons, model.id.partition(":")[2])
             for model in merged["transcript"]
         }
-    result = {}
+        if resolve_trimmed:
+            trimmed = load(work / "genome.fna.spliceFiltered.gtf", intermediate=True)
+            for model in trimmed["transcript"]:
+                references["evidence_transcript_id"].setdefault(
+                    model.id, (model.location, model.exons, model.id.partition(":")[2]),
+                )
+            result.setdefault("snapshot_options", []).append("resolve_trimmed")
     snap = work / "genome.fna.snap.filtered.gff"
     if resolve_snap and snap.exists():
         references["evidence_protein_id"] = {
             model.id: (model.location, model.cds)
             for model in load(snap, intermediate=True)["cds"]
         }
-        result["snapshot_options"] = ["resolve_snap"]
+        result.setdefault("snapshot_options", []).append("resolve_snap")
     for name in annotation:
         if name in {"genome.fna.u.cds.gff", "genome.fna.best_unused_proteins.gff"} and not (work / name).exists():
             result[name] = []
@@ -341,11 +348,13 @@ def main() -> int:
         work = _run(root, scenario, ingredients, upstream, args.threads)
         path = args.output / f"{scenario.name}.json.gz"
         if generation:
-            _write_golden(path, snapshot(work, scenario, resolve_snap=True))
+            _write_golden(path, snapshot(work, scenario, resolve_snap=True, resolve_trimmed=True))
             continue
         with gzip.open(path, "rt") as golden:
             expected = json.load(golden)
-        actual = snapshot(work, scenario, resolve_snap="resolve_snap" in expected.get("snapshot_options", ()))
+        options = expected.get("snapshot_options", ())
+        actual = snapshot(work, scenario, resolve_snap="resolve_snap" in options,
+                          resolve_trimmed="resolve_trimmed" in options)
         changes = delta(expected, actual)
         observed = fingerprint(changes)
         approved = allowances.get(scenario.name, {})

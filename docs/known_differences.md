@@ -52,7 +52,7 @@ content after resolving parent relationships.
 
 | Stage and cause | Size | RefSeq judgment | Example |
 | --- | --- | --- | --- |
-| Related transcripts and single-sample assembly, StringTie ID allocation | Two comparisons differed at 18 and 23 final CDS or mRNA records respectively when using literal transcript evidence IDs. The corresponding transcript models and evidence values match. | **Neutral.** CI resolves evidence IDs to strand, exon coordinates, library count, and TPM. The differences do not affect RefSeq scores. | The related-transcript model at `NC_003421.2:506415–506875(-)` links to either `MREFSTRG.63.1:1:13107.395576` or `MREFSTRG.64.1:1:13107.395576` with the same evidence transcript exons. |
+| RNA input branches, StringTie ID allocation | Two comparisons differed at 18 and 23 final CDS or mRNA records respectively for related transcripts and a single sample. A mixed-input repeat and an external-CDS-only repeat each differed at two records. | **Neutral.** CI resolves evidence IDs from assembled and trimmed transcripts to strand, exon coordinates, library count, and TPM. The differences do not affect RefSeq scores. | The related-transcript model at `NC_003421.2:506415–506875(-)` links to either `MREFSTRG.63.1:1:13107.395576` or `MREFSTRG.64.1:1:13107.395576` with the same transcript exons. |
 
 The separate Iso-Seq, mixed-library, external-CDS-only, and functional cases
 match the corresponding upstream snapshots. The missing-evidence run gives
@@ -64,6 +64,16 @@ upstream's exit status and diagnostic when its Swiss-Prot fallback is unavailabl
 | --- | --- | --- | --- |
 | Negative splice model, independent validation of donor and acceptor windows | On the D. melanogaster checkpoint, the Python model counts 172,266 windows. The seed-zero upstream model counts 172,263. The three additional donors change 65 rounded weights by 0.001. The cutoff stays at −2.13424 and the same 43,830 transcripts pass. | **Neutral at splice filtering.** The input windows are evaluated independently of hash order. | `NT_033779.5:6846873(+)` contributes the donor window `ATGGTAATACAAATAC` in Python. |
 | SNAP, masked FASTA contig order | In the S. pombe base checkpoint, literal SNAP identifiers changed at 653 final CDS or mRNA records. The prediction and final model structures match. | **Neutral.** The comparison resolves SNAP protein evidence to strand and CDS coordinates. | On `NC_003421.2:1182796–1185168(+)`, `NC_003421.2-snap.171f.329` and `NC_003421.2-snap.171f.3376` name the same CDS chain. |
+
+## D. melanogaster checkpoint validation
+
+The base arm matches the pinned upstream annotation after resolving SNAP
+evidence IDs. With external CDSs, the candidate adapter inherited from
+milestone 2 changes 493 upstream CDS models and adds 294. The differences
+contain 21 and 200 exact RefSeq matches respectively. Transcript F1 rises
+from 53.2 to 53.9, CDS F1 from 70.1 to 71.1, and gene F1 stays at 83.7.
+See the case report for sensitivity, precision, and the remaining #6 and
+#7 counts before the native integration.
 
 ## Resume and packaging
 
