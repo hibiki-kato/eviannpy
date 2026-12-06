@@ -78,6 +78,8 @@ jobs:
             ${{ runner.temp }}/annotation-check/*/run.log
             ${{ runner.temp }}/annotation-check/*/eviannpy.log
             ${{ runner.temp }}/annotation-check/*/command.txt
+            ${{ runner.temp }}/annotation-check/*/evaluate.log
+            ${{ runner.temp }}/annotation-check/*/*.pseudo_label.gff
           if-no-files-found: ignore
           retention-days: 14
 
@@ -123,6 +125,8 @@ jobs:
             ${{ runner.temp }}/annotation-check/*/run.log
             ${{ runner.temp }}/annotation-check/*/eviannpy.log
             ${{ runner.temp }}/annotation-check/*/command.txt
+            ${{ runner.temp }}/annotation-check/*/evaluate.log
+            ${{ runner.temp }}/annotation-check/*/*.pseudo_label.gff
           if-no-files-found: ignore
           retention-days: 14
 
