@@ -1,0 +1,47 @@
+# Differences from EviAnn f39cb9b
+
+## S. pombe back half
+
+Without `-c`, the final GFF is byte-identical to upstream. Annotation
+content also matched in all 20 intermediate GFF/GTF comparisons.
+
+With `-c`, the two changes below account for the final GFF differences.
+Coordinates are 1-based and inclusive. The comparison uses RefSeq
+`GCF_000002945.2`.
+
+| Stage and cause | Size | RefSeq judgment | Example |
+| --- | --- | --- | --- |
+| Merge, candidate selection for #6 | Six ineligible external matches were reassigned. Four fell back to a protein and two had no remaining coding match. One fallback replaced a protein-only model with an RNA-supported transcript in the final GFF. | **Neutral.** Neither transcript/CDS chain matches RefSeq exactly. The RNA-supported model has a different splice pattern. | At `NC_003423.3:4285921–4288772(-)`, `MSTRG_00002471:1:29.464241` uses the protein `XP_013018430.1` after the class-`j` external match is rejected. The CDS gains the interval `4288419–4288433` relative to the upstream protein-only model. |
+| Merge, support tracking for #7 | Removed 14 protein-only models whose supporting protein was already represented by a transcript emitted with an external CDS. | **Neutral by the exact-match rule.** The 14 removals have no exact RefSeq transcript or CDS chain. Precision increased and the number of exact matches stayed the same. | On `NC_003421.2:731472–733221(-)`, the protein-only isoform of `XP_013019275.1` is removed while the RNA-supported model `MSTRG_00000370:5:199.154221` remains. |
+
+Counts below use canonical exon and CDS chains and the evidence attributes.
+A locus can appear on both sides when its transcript membership changes.
+All earlier shared GFF/GTF intermediates matched, including the original
+gffcompare assignments and the ORF-repair input. The selected assignments
+retain the candidate decisions above for inspection.
+
+| Intermediate or output | Upstream-only / eviannpy-only genes | Transcripts | CDS |
+| --- | --- | --- | --- |
+| Selected match GTF versus upstream best-match GTF | 0 / 0 | 6 / 6 | 0 / 0 |
+| Selected class-filtered GFF versus upstream class-filtered GFF | 0 / 1 | 5 / 6 | 0 / 0 |
+| Merge coding GFF | 15 / 15 | 15 / 1 | 15 / 1 |
+| Standardized coding GFF | 15 / 1 | 15 / 1 | 15 / 1 |
+| Reassigned loci GFF | 15 / 14 | 15 / 1 | 15 / 1 |
+| Final pseudogene-labeled GFF | 15 / 14 | 15 / 1 | 15 / 1 |
+
+Upstream scoring reports 3,036 exact transcript matches and 3,640 exact
+CDS matches in both `-c` runs. Transcript precision rose from 67.7 to 67.9,
+CDS precision from 88.7 to 89.1, and CDS F1 from 78.9 to 79.0. Transcript F1
+and all three Gene metrics were equal. The two neutral changes are retained
+pending the milestone review. [Upstream findings](upstream_findings.md)
+
+## Resume and packaging
+
+Stages work in private temporary directories and publish outputs before
+the checksum marker. FASTA export gets a `build.success` marker.
+Checkpoint input checksums are verified before merge. These differences
+affect resume and provenance. RefSeq scoring does not apply to them.
+
+The annotation command and wheel carry the pinned Perl helpers used by the
+Python driver. The reference checkout is needed to reproduce the upstream
+comparison and prepare the auxiliary toolchain.
