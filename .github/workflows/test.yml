@@ -54,8 +54,8 @@ jobs:
         run: conda create --file environment.yml --strict-channel-priority --yes
       - name: Install the eviannpy wheel
         run: |
-          set -euo pipefail
           conda activate eviannpy
+          set -euo pipefail
           python -m pip wheel --no-deps --no-build-isolation --no-cache-dir \
             --wheel-dir "$RUNNER_TEMP/wheels" .
           python -m pip install --no-deps "$RUNNER_TEMP"/wheels/eviannpy-*.whl
@@ -64,8 +64,8 @@ jobs:
           BASE_REVISION: ${{ needs.changes.outputs.base }}
           SUITE: ${{ matrix.suite }}
         run: |
-          set -euo pipefail
           conda activate eviannpy
+          set -euo pipefail
           python scripts/check_no_perl.py
           python -m pytest -q
           python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite "$SUITE" --base "$BASE_REVISION"
@@ -110,8 +110,8 @@ jobs:
         env:
           BASE_REVISION: ${{ needs.changes.outputs.base }}
         run: |
-          set -euo pipefail
           conda activate eviannpy
+          set -euo pipefail
           python -m pytest -q
           python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite core --base "$BASE_REVISION"
       - name: Keep run logs of a failed suite
