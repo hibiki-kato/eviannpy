@@ -1,49 +1,77 @@
-# Annotation comparisons
+# Continuous integration
 
-The annotation workflow runs the installed wheel and pytest on
-`ubuntu-latest`. Three independent jobs cover the checkpoint and subsampled
-FASTQ comparisons, the RNA input branches, and the evidence and output
-options. Each job has a 30-minute limit.
+The annotation workflow builds and installs the wheel on `ubuntu-latest`,
+runs pytest, and checks the source tree for Perl. SNAP and TransDecoder
+remain external tools.
 
-The source check rejects Perl files, shebangs, and invocations in `src/`
-and permits the external SNAP and TransDecoder tools. The functional
-case compares GFF notes and FASTA header annotations as well as the
-models and sequences.
-
-| Suite | Cases |
+| Suite job | Coverage |
 | --- | --- |
-| Core | Checkpoint without and with external CDSs, and a full run on the subsampled paired FASTQs. |
-| RNA | Related-species transcripts, one paired RNA sample, simulated Iso-Seq, and a mixed library. |
-| Options | External CDSs without proteins, missing coding evidence with an unavailable Swiss-Prot download, and functional annotation with extra features, partial models, lncRNA TPM, mitochondrial contigs, and a max-intron override. |
+| Compare core | Both checkpoints, subsampled paired reads, and fresh paired reads with proteins and external CDSs. |
+| Compare rna | Related transcripts alone and with reads, one paired library, simulated Iso-Seq with a separate paired library, and a mixed library. |
+| Compare options | External CDSs with reads or related transcripts, local `-s` protein fallback, both missing-input errors, and functional and extra-feature options. |
+| Compare formats | Paired BAM, Iso-Seq BAM, mixed BAMs, paired FASTA, and single-end FASTQ. |
 
-The branch tests mask `wget` with a local mock. The functional test supplies
-a fixed Swiss-Prot subset and checks that the download path used the mock.
-The missing-evidence test checks the exit status and pinned diagnostic.
-[Fixture provenance](../tests/data/README.md)
+Each job has a 30-minute timeout. The formats job derives its files from the
+existing read fixtures. It aligns the BAM inputs single-threaded, sorts
+them by coordinate, and removes program headers that contain staging paths.
+The two download-path tests use a local `wget` mock. The functional test
+provides a small Swiss-Prot subset. The
+missing-coding-input test expects status 1 and the download failure message.
+The missing-transcript-input test expects status 2 and the missing RNA/EST
+message. [Fixture provenance](../tests/data/README.md)
 
-## Refresh or check the goldens locally
+A first job compares the checked-out PR merge commit to the PR base, or
+the pushed commit to the pre-push revision. Changes entirely within
+`docs/`, `example/`, or Markdown files skip the four annotation jobs.
+Any change to `src/`, `tests/`, `scripts/`, `.github/`, `environment.yml`,
+`pyproject.toml`, or the upstream submodule runs all four, including Markdown
+changes under those directories. If the previous push revision is unavailable,
+the workflow runs the full suite. A weekly run on Mondays at 05:37 UTC
+also covers every case.
 
-Activate the Conda environment, install eviannpy, and provision the auxiliary
-tools. Run both commands from the repository root with new scratch directories.
+The ruleset requires one check, `Annotation result`. It passes when every
+suite job passes, or when all of them were skipped for a documentation-only
+change. A skipped matrix job reports its name with the matrix expression
+unexpanded, so the suite names themselves cannot be required checks.
+[GitHub required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
+
+## RefSeq F1 baseline
+
+For each annotation case, CI scores the final GFF with the pinned upstream
+`evaluate.sh` and the bundled, checksum-verified S. pombe RefSeq release.
+For the functional case, this is the GFF after `--extra` and functional
+annotation. The four F1 values must equal the scenario's entry in
+[`tests/f1_baseline.json`](../tests/f1_baseline.json), at the precision
+reported by the evaluator. The upstream snapshots remain available as
+historical comparison records.
+
+When a score changes, copy the affected JSON entry from that job's summary
+into the baseline file. A lower value than the base revision requires a
+non-empty `reason` in the same scenario entry. Include the reason with
+the baseline change so reviewers can assess the trade-off. PRs compare
+against their base revision. Pushes compare against the pre-push revision
+when it is available.
+
+The S. pombe scores guard against regressions on one small genome. A PR
+claiming an annotation improvement must also report an evaluation on a
+second genome, for example D. melanogaster.
+
+## Run locally
+
+Activate the eviannpy Conda environment, install the package, put the
+auxiliary tools on `PATH`, and initialize the upstream submodule. Use a
+new scratch directory for each run.
 
 ```sh
-bash scripts/make_golden.sh /path/to/scratch/upstream
-python tests/ci_annotation.py check /path/to/scratch/python
+python -m pytest -q
+python scripts/check_no_perl.py
+python tests/ci_annotation.py run /path/to/scratch/check --base origin/main
 ```
 
-The generator verifies the submodule pin and writes compressed snapshots
-under `tests/golden/<upstream-sha>/`, using Perl hash seed and perturbation
-`0/0`. The checker compares exon and CDS chains, locus membership, and the
-content attributes. It keeps native IDs in outputs and resolves parent
-relationships before comparing intermediate content. It also compares
-FASTA sequences as multisets, and junction BED records on full-read paths.
-
-[`accepted.json`](../tests/golden/f39cb9b46e1065c0746a944686d78152de884f5e/accepted.json)
-contains counts and fingerprints of specifically approved record changes.
-The checker fails when an approved difference changes, when an extra
-difference appears, or when an expected difference disappears. Review
-new differences with RefSeq and update the log before adjusting the
-fingerprints. [Known differences](known_differences.md)
+For one job, add `--suite core`, `--suite rna`, `--suite options`, or
+`--suite formats`. `measure` reports the four F1 values and timings without
+checking the baseline. `check` checks that directory's saved `results.json`
+without rerunning tools. Use the same suite selection for both commands.
 
 ## Upstream watcher
 

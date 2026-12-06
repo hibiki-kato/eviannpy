@@ -52,7 +52,7 @@ content after resolving parent relationships.
 
 | Stage and cause | Size | RefSeq judgment | Example |
 | --- | --- | --- | --- |
-| RNA input branches, StringTie ID allocation | Two comparisons differed at 18 and 23 final CDS or mRNA records respectively for related transcripts and a single sample. A mixed-input repeat and an external-CDS-only repeat each differed at two records. | **Neutral.** CI resolves evidence IDs from assembled and trimmed transcripts to strand, exon coordinates, library count, and TPM. The differences do not affect RefSeq scores. | The related-transcript model at `NC_003421.2:506415–506875(-)` links to either `MREFSTRG.63.1:1:13107.395576` or `MREFSTRG.64.1:1:13107.395576` with the same transcript exons. |
+| RNA input branches, StringTie ID allocation | Two comparisons differed at 18 and 23 final CDS or mRNA records respectively for related transcripts and a single sample. A mixed-input repeat and an external-CDS-only repeat each differed at two records. | **Neutral.** The historical comparison resolved evidence IDs from assembled and trimmed transcripts to strand, exon coordinates, library count, and TPM. The differences do not affect RefSeq scores. | The related-transcript model at `NC_003421.2:506415–506875(-)` links to either `MREFSTRG.63.1:1:13107.395576` or `MREFSTRG.64.1:1:13107.395576` with the same transcript exons. |
 
 The separate Iso-Seq, mixed-library, external-CDS-only, and functional cases
 match the corresponding upstream snapshots. The missing-evidence run gives

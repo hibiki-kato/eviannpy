@@ -3,25 +3,47 @@ name: Annotation tests
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '37 5 * * 1'
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect annotation changes
+    runs-on: ubuntu-latest
+    outputs:
+      run_annotation: ${{ steps.scope.outputs.run_annotation }}
+      base: ${{ steps.scope.outputs.base }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        run: python3 scripts/ci_scope.py
+
   compare:
     name: Compare ${{ matrix.suite }}
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run_annotation != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        suite: [core, rna, options]
+        suite: [core, rna, options, formats]
     defaults:
       run:
         shell: bash -el {0}
     steps:
+      - name: Require change detection
+        if: needs.changes.result != 'success'
+        run: exit 1
       - uses: actions/checkout@v6.0.2
         with:
+          fetch-depth: 0
           submodules: true
           persist-credentials: false
       - uses: conda-incubator/setup-miniconda@v4
@@ -38,11 +60,45 @@ jobs:
           python -m pip wheel --no-deps --no-build-isolation --no-cache-dir \
             --wheel-dir "$RUNNER_TEMP/wheels" .
           python -m pip install --no-deps "$RUNNER_TEMP"/wheels/eviannpy-*.whl
-      - name: Run unit tests and upstream comparisons
+      - name: Run unit tests and RefSeq F1 checks
+        env:
+          BASE_REVISION: ${{ needs.changes.outputs.base }}
+          SUITE: ${{ matrix.suite }}
         run: |
           set -euo pipefail
           conda activate eviannpy
           export PATH="$RUNNER_TEMP/eviannpy-tools/bin:$RUNNER_TEMP/eviannpy-tools/transdecoder:$PATH"
           python scripts/check_no_perl.py
           python -m pytest -q
-          python tests/ci_annotation.py check "$RUNNER_TEMP/annotation-check" --suite "${{ matrix.suite }}"
+          python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite "$SUITE" --base "$BASE_REVISION"
+      - name: Keep run logs of a failed suite
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: annotation-logs-${{ matrix.suite }}
+          path: |
+            ${{ runner.temp }}/annotation-check/*/run.log
+            ${{ runner.temp }}/annotation-check/*/eviannpy.log
+            ${{ runner.temp }}/annotation-check/*/command.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  result:
+    name: Annotation result
+    needs: [changes, compare]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require change detection and every suite to pass or be skipped for docs-only changes
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN_ANNOTATION: ${{ needs.changes.outputs.run_annotation }}
+          COMPARE: ${{ needs.compare.result }}
+        run: |
+          echo "changes=$CHANGES run_annotation=$RUN_ANNOTATION compare=$COMPARE"
+          [ "$CHANGES" = success ] || exit 1
+          if [ "$RUN_ANNOTATION" = false ]; then
+            [ "$COMPARE" = skipped ]
+          else
+            [ "$COMPARE" = success ]
+          fi

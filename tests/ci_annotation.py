@@ -1,36 +1,29 @@
-"""Generate or check the pinned annotation fixtures with installed tools."""
+"""Run eviannpy on S. pombe and check the pinned RefSeq F1 baseline."""
 
 from argparse import ArgumentParser
-from collections import Counter
 from dataclasses import dataclass
-from hashlib import sha256
-from pathlib import Path
 import gzip
-import io
 import json
 import os
+from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
 import time
 
-from compare import load
-from eviannpy import UPSTREAM_PIN
 from eviannpy.driver import sha256 as sha256_file
-from eviannpy.io.annotation import read_features
+from eviannpy.io.reads import load_manifest
+from eviannpy.tools import Tools
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 TESTS = REPOSITORY / "tests"
-GOLDEN = TESTS / "golden" / UPSTREAM_PIN
-COMMON = (
-    "gtf protref.annotated.gtf spliceFiltered.gtf protref.spliceFiltered.annotated.gtf "
-    "abundanceFiltered.spliceFiltered.gtf best_unused_proteins.gff u.cds.gff j_proteins.gtf "
-    "palign.fixed.gff all.combined.gtf palign.all.gff protref.all.annotated.gtf "
-    "protref.all.annotated.class.gff k.gff u.gff k.std.gff gff pseudo_label.gff"
-).split()
-SNAP = ("spliceFiltered.nomatch.gtf", "snap.combined.gtf", "snap.filtered.gff")
+BASELINE = TESTS / "f1_baseline.json"
+EVALUATE = REPOSITORY / "upstream" / "eviann" / "evaluate.sh"
+METRICS = {"Transcript": "transcript", "CDS": "cds", "Gene": "gene", "Coding Gene": "coding_gene"}
 DOWNLOAD_FAILURE = "Downloading UniProt database failed, please obtain it manually"
+SUITES = ("core", "rna", "options", "formats")
 
 
 @dataclass(frozen=True)
@@ -43,21 +36,35 @@ class Scenario:
     cds: bool = False
     related: bool = False
     functional: bool = False
-    failure: bool = False
+    swissprot: bool = False
+    error: tuple[int, str] | None = None
 
 
 SCENARIOS = (
     Scenario("back-base", "core", checkpoint=True),
     Scenario("back-c", "core", checkpoint=True, cds=True),
     Scenario("front-small", "core"),
+    Scenario("reads-proteins-cds", "core", rna="single_sample", cds=True),
     Scenario("related-transcripts", "rna", rna=None, related=True),
+    Scenario("reads-and-related", "rna", rna="single_sample", related=True),
     Scenario("single-sample", "rna", rna="single_sample"),
     Scenario("isoseq", "rna", rna="isoseq"),
     Scenario("mix", "rna", rna="mix"),
     Scenario("external-cds-only", "options", rna="single_sample", proteins=False, cds=True),
-    Scenario("missing-coding-input", "options", rna="single_sample", proteins=False, failure=True),
+    Scenario("related-cds-only", "options", rna=None, proteins=False, cds=True, related=True),
+    Scenario("swissprot-proteins", "options", rna="single_sample", proteins=False, swissprot=True),
+    Scenario("missing-coding-input", "options", rna="single_sample", proteins=False,
+             error=(1, DOWNLOAD_FAILURE)),
+    Scenario("missing-transcript-input", "options", rna=None,
+             error=(2, "supply an RNA manifest with -r or related transcripts with -e")),
     Scenario("functional-options", "options", functional=True),
+    Scenario("bam", "formats", rna="bam"),
+    Scenario("bam-isoseq", "formats", rna="bam_isoseq"),
+    Scenario("bam-mix", "formats", rna="bam_mix"),
+    Scenario("paired-fasta", "formats", rna="fasta"),
+    Scenario("single-end-fastq", "formats", rna="single_end"),
 )
+ANNOTATIONS = {scenario.name for scenario in SCENARIOS if scenario.error is None}
 
 
 @dataclass(frozen=True)
@@ -69,6 +76,66 @@ class Fixtures:
     rna: dict[str, Path]
     branches: Path
     mock_bin: Path
+    reference: Path
+
+
+def _reference(inputs: Path) -> Path:
+    source = TESTS / "data" / "spom-refseq"
+    record = json.loads((source / "manifest.json").read_text())
+    compressed = source / Path(record["source"]).name
+    if sha256_file(compressed) != record["sha256"]:
+        raise ValueError(f"RefSeq checksum differs for {compressed.name}")
+    reference = inputs / "reference.gff"
+    _decompress(compressed, reference)
+    return reference
+
+
+def _derived_reads(inputs: Path, genome: Path, rna: dict[str, Path], selected: tuple[Scenario, ...]) -> None:
+    formats = {scenario.rna for scenario in selected}
+    short = load_manifest(rna["single_sample"])[0].paths
+
+    def manifest(key: str, tag: str, *paths: Path) -> None:
+        rna[key] = inputs / f"{key}.txt"
+        rna[key].write_text(" ".join((*map(str, paths), tag)) + "\n")
+
+    if "single_end" in formats:
+        manifest("single_end", "fastq", short[0])
+    if "fasta" in formats:
+        fasta = []
+        for index, path in enumerate(short, 1):
+            output = inputs / f"short_reads_{index}.fasta"
+            with gzip.open(path, "rt") as reads, output.open("w") as stream:
+                for header, sequence, _, _ in zip(reads, reads, reads, reads, strict=True):
+                    stream.write(">" + header[1:] + sequence)
+            fasta.append(output)
+        manifest("fasta", "fasta", *fasta)
+    if not formats & {"bam", "bam_isoseq", "bam_mix"}:
+        return
+
+    tools = Tools(inputs / "stage-alignments.log")
+
+    def align_bam(command: tuple, output: Path) -> None:
+        sorted_bam = output.with_suffix(".sorted.bam")
+        tools.pipeline([command, ("samtools", "sort", "--no-PG", "-O", "bam", "-")], sorted_bam)
+        # Aligner @PG command lines contain staging paths and process IDs.
+        tools.run("samtools", "reheader", "-P", "-c", "grep -v '^@PG'", sorted_bam, stdout=output)
+
+    paired = inputs / "short_reads.bam"
+    if formats & {"bam", "bam_mix"}:
+        index = inputs / "short_reads"
+        tools.run("hisat2-build", "-p", 1, genome, index, stdout=inputs / "hisat2-build.log")
+        align_bam(("hisat2", "-x", index, "-p", 1, "--seed", 0, "--reorder", "--min-intronlen", 20,
+                   "--max-intronlen", 112210, "-1", short[0], "-2", short[1]), paired)
+        if "bam" in formats:
+            manifest("bam", "bam", paired)
+
+    long = load_manifest(rna["isoseq"])[0].paths[0]
+    for key, preset in (("bam_isoseq", "splice:hq"), ("bam_mix", "splice")):
+        if key in formats:
+            aligned = inputs / f"{key}.bam"
+            align_bam(("minimap2", "-a", "-u", "f", "-x", preset, "-t", 1, "-G", 112210, genome, long), aligned)
+            paths = (aligned,) if key == "bam_isoseq" else (paired, aligned)
+            manifest(key, key, *paths)
 
 
 def _decompress(source: Path, destination: Path) -> None:
@@ -84,7 +151,7 @@ def _rna_manifest(source: Path, destination: Path) -> Path:
     return destination
 
 
-def _prepare(root: Path) -> Fixtures:
+def _prepare(root: Path, selected: tuple[Scenario, ...]) -> Fixtures:
     fixture = TESTS / "data" / "spom-small"
     inputs = root / "inputs"
     checkpoint = root / "checkpoint"
@@ -121,272 +188,206 @@ def _prepare(root: Path) -> Fixtures:
     for name in ("single_sample", "isoseq", "mix"):
         rna[name] = _rna_manifest(branches / f"{name}.txt", inputs / f"{name}.txt")
     _decompress(branches / "related_transcripts.fasta.gz", inputs / "related_transcripts.fasta")
+    _derived_reads(inputs, genome, rna, selected)
     mock = root / "mock-bin"
     mock.mkdir()
     shutil.copyfile(TESTS / "mock_wget.sh", mock / "wget")
     (mock / "wget").chmod(0o755)
-    return Fixtures(genome, proteins, checkpoint, external, rna, branches, mock)
+    return Fixtures(genome, proteins, checkpoint, external, rna, branches, mock, _reference(inputs))
 
 
-def _upstream(root: Path) -> Path:
-    source = REPOSITORY / "upstream" / "eviann"
-    pin = subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD"], text=True).strip()
-    if pin != UPSTREAM_PIN:
-        raise ValueError(f"Upstream checkout is at {pin}, expected {UPSTREAM_PIN}")
-    staged = root / "upstream"
-    staged.mkdir()
-    archive = subprocess.check_output(["git", "-C", source, "archive", UPSTREAM_PIN, "src"])
-    subprocess.run(["tar", "-x", "-C", staged], input=archive, check=True)
-    for path in (staged / "src").iterdir():
-        if path.is_file():
-            path.chmod(path.stat().st_mode | 0o100)
-    for name in ("ufasta", "stringtie", "TransDecoder.LongOrfs", "TransDecoder.Predict"):
-        resolved = shutil.which(name)
-        if not resolved:
-            raise ValueError(f"Cannot find {name} on PATH")
-        (staged / "src" / name).symlink_to(resolved)
-    return staged / "src" / "eviann.sh"
+def parse_scores(output: str) -> dict[str, float]:
+    matches = re.findall(r"^(Transcript|CDS|Gene|Coding Gene) Sensitivity: .* F1: (\d+(?:\.\d+)?)$",
+                         output, re.MULTILINE)
+    if len(matches) != len(METRICS) or {name for name, _ in matches} != METRICS.keys():
+        raise ValueError("Expected four F1 scores from evaluate.sh")
+    return {METRICS[name]: float(score) for name, score in matches}
 
 
-def _run(root: Path, scenario: Scenario, fixtures: Fixtures,
-         upstream: Path | None, threads: int) -> Path:
+def _score(work: Path, annotation: Path, fixtures: Fixtures, env: dict[str, str]) -> dict[str, float]:
+    evaluation = work / "evaluation"
+    evaluation.mkdir()
+    for name, source in (("reference.gff", fixtures.reference), ("genome.fna", fixtures.genome),
+                         ("annotation.gff", annotation)):
+        (evaluation / name).symlink_to(os.path.relpath(source, evaluation))
+    # The upstream script assumes its filenames contain no whitespace.
+    command = ["bash", str(EVALUATE), "-r", "reference.gff", "-q", "annotation.gff", "-g", "genome.fna"]
+    log = work / "evaluate.log"
+    with log.open("w") as output:
+        subprocess.run(command, cwd=evaluation, env=env, stdout=output, stderr=subprocess.STDOUT, check=True)
+    try:
+        return parse_scores(log.read_text())
+    except ValueError as error:
+        raise ValueError(f"{error}. See {log}") from error
+
+
+def _run(root: Path, scenario: Scenario, fixtures: Fixtures, threads: int) -> dict:
     work = root / scenario.name
     work.mkdir()
     tmp = work / "tmp"
     tmp.mkdir()
-    args = ["-g", str(fixtures.genome), "-t", str(threads), "--debug"]
+    command = ["eviannpy", "-g", str(fixtures.genome), "-t", str(threads)]
     if scenario.proteins:
-        args.extend(("-p", str(fixtures.proteins)))
+        command.extend(("-p", str(fixtures.proteins)))
     if scenario.rna is not None:
-        args.extend(("-r", str(fixtures.rna[scenario.rna])))
+        command.extend(("-r", str(fixtures.rna[scenario.rna])))
     if scenario.related:
-        args.extend(("-e", str(fixtures.genome.with_name("related_transcripts.fasta"))))
+        command.extend(("-e", str(fixtures.genome.with_name("related_transcripts.fasta"))))
     if scenario.cds:
-        args.extend(("-c", str(fixtures.external)))
+        command.extend(("-c", str(fixtures.external)))
+    if scenario.swissprot:
+        command.extend(("-s", str(fixtures.proteins)))
     if scenario.functional:
-        args.extend((
+        command.extend((
             "-f", "--extra", str(fixtures.branches / "extra_features.gff3"),
             "--partial", "--lncrnamintpm", "40", "--mito_contigs", str(fixtures.branches / "mito_contigs.txt"),
             "-m", "25000",
         ))
     if scenario.checkpoint:
-        if upstream is None:
-            args.extend(("--checkpoint", str(fixtures.checkpoint)))
-        else:
-            for path in fixtures.checkpoint.iterdir():
-                if path.name != "manifest.json":
-                    shutil.copyfile(path, work / path.name)
-    command = (["bash", str(upstream)] if upstream else ["eviannpy"]) + args
+        command.extend(("--checkpoint", str(fixtures.checkpoint)))
+
+    downloads = work / "download.log"
     env = os.environ | {
         "PERL_HASH_SEED": "0", "PERL_PERTURB_KEYS": "0", "LC_ALL": "C", "TMPDIR": str(tmp),
         "PATH": f"{fixtures.mock_bin}{os.pathsep}{os.environ.get('PATH', '')}",
-        "EVIANN_TEST_WGET_LOG": str(work / "download.log"),
+        "EVIANN_TEST_WGET_LOG": str(downloads),
         "EVIANN_TEST_SWISSPROT": str(fixtures.branches / "swissprot_subset.fasta.gz") if scenario.functional else "",
     }
     (work / "command.txt").write_text(shlex.join(command) + "\n")
     print(f"Running {scenario.name}", flush=True)
-    start = time.monotonic()
+    started = time.monotonic()
     log = work / "run.log"
-    with log.open("wb") as output:
-        result = subprocess.run(command, cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT, check=False)
-    elapsed = time.monotonic() - start
-    (work / "wall-seconds").write_text(f"{elapsed:.2f}\n")
-    downloads = work / "download.log"
-    if (scenario.functional or scenario.failure) and (
-        not downloads.exists() or len(downloads.read_text().splitlines()) != 1
-    ):
-        raise RuntimeError(f"{scenario.name} must make exactly one mocked Swiss-Prot request. See {log}")
-    if not (scenario.functional or scenario.failure) and downloads.exists():
-        raise RuntimeError(f"{scenario.name} made an unexpected download request. See {log}")
-    if scenario.failure:
-        if result.returncode == 1 and DOWNLOAD_FAILURE in log.read_text():
-            (work / "expected-error.txt").write_text(DOWNLOAD_FAILURE + "\n")
-            print(f"{scenario.name} rejected the missing evidence in {elapsed:.2f} s", flush=True)
-            return work
-        raise RuntimeError(f"{scenario.name} did not produce the upstream error. See {log}")
-    if result.returncode or not (work / "merge.success").is_file():
-        print("\n".join(log.read_text().splitlines()[-60:]))
-        raise RuntimeError(f"{scenario.name} annotation failed. See {log}")
-    print(f"{scenario.name} finished in {elapsed:.2f} s", flush=True)
-    return work
+    with log.open("w") as output:
+        result = subprocess.run(command, cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT)
+
+    requests = len(downloads.read_text().splitlines()) if downloads.exists() else 0
+    if requests != (1 if scenario.functional or scenario.error == (1, DOWNLOAD_FAILURE) else 0):
+        raise RuntimeError(f"{scenario.name}: unexpected number of mocked download requests ({requests}). See {log}")
+
+    scores = None
+    if scenario.error:
+        status, message = scenario.error
+        if result.returncode != status or message not in log.read_text():
+            raise RuntimeError(f"{scenario.name}: expected status {status} and {message!r}. See {log}")
+    else:
+        if result.returncode:
+            print("\n".join(log.read_text().splitlines()[-60:]))
+            tool_log = work / "eviannpy.log"
+            if tool_log.exists():
+                print(f"--- last lines of {tool_log} ---")
+                print("\n".join(tool_log.read_text(errors="replace").splitlines()[-60:]))
+            raise RuntimeError(f"{scenario.name}: annotation exited {result.returncode}. See {log}")
+        suffix = "functional_note.pseudo_label.extra.gff" if scenario.functional else "pseudo_label.gff"
+        annotation = work / f"{fixtures.genome.name}.{suffix}"
+        scores = _score(work, annotation, fixtures, env)
+    elapsed = round(time.monotonic() - started, 2)
+    print(f"{scenario.name}: {elapsed:.2f} s, {scores if scores is not None else 'expected error'}", flush=True)
+    return {"scores": scores, "seconds": elapsed}
 
 
-def _serialized(value: object) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+def _valid_scores(scores: dict) -> bool:
+    return (isinstance(scores, dict) and scores.keys() == set(METRICS.values())
+            and all(type(score) in (int, float) and 0 <= score <= 100 for score in scores.values()))
 
 
-def _fasta_records(path: Path, *, notes: bool = False) -> list[str]:
-    hashes = []
-    sequence = bytearray()
-    header = None
-
-    def record():
-        digest = sha256(sequence).hexdigest()
-        if notes:
-            tail = header.partition(b'Name:"')[2]
-            note = tail.rpartition(b'"')[0].decode()
-            return _serialized((digest, note))
-        return digest
-
-    with path.open("rb") as stream:
-        for line in stream:
-            if line.startswith(b">"):
-                if header is not None:
-                    hashes.append(record())
-                sequence.clear()
-                header = line
-            else:
-                sequence.extend(line.strip())
-    if header is not None:
-        hashes.append(record())
-    return hashes
+def _load_baseline(source: str) -> dict:
+    baseline = json.loads(source)
+    for name, entry in baseline.items():
+        scores = {key: value for key, value in entry.items() if key != "reason"}
+        if not _valid_scores(scores) or ("reason" in entry and not isinstance(entry["reason"], str)):
+            raise ValueError(f"Invalid F1 baseline entry for {name}")
+    return baseline
 
 
-def snapshot(work: Path, scenario: Scenario, *, resolve_snap: bool = False,
-             resolve_trimmed: bool = False, functional_notes: bool = False) -> dict[str, list[str]]:
-    if scenario.failure:
-        return {"error": (work / "expected-error.txt").read_text().splitlines()}
-    annotation = [f"genome.fna.{suffix}" for suffix in COMMON]
-    if not (scenario.proteins and scenario.cds):
-        annotation.extend(f"genome.fna.{suffix}" for suffix in SNAP)
-    if not scenario.checkpoint:
-        samples = {"small": 5, "isoseq": 2}.get(scenario.rna, 1)
-        names = range(samples)
-        first = 0 if scenario.related else 1
-        annotation.extend(f"tissue{i + first}.bam.sorted.bam.gtf" for i in names)
-        annotation.append("genome.fna.merged.gtf")
-        if scenario.proteins:
-            annotation.append("genome.fna.soct.faa.uniq.palign.gff")
-    if scenario.functional:
-        annotation.extend(("genome.fna.functional_note.pseudo_label.gff",
-                           "genome.fna.functional_note.pseudo_label.extra.gff"))
-    references, result = {}, {}
-    if scenario.suite == "rna" or resolve_trimmed and not scenario.checkpoint:
-        merged = load(work / "genome.fna.merged.gtf", intermediate=True)
-        references["evidence_transcript_id"] = {
-            model.id: (model.location, model.exons, model.id.partition(":")[2])
-            for model in merged["transcript"]
-        }
-        if resolve_trimmed:
-            trimmed = load(work / "genome.fna.spliceFiltered.gtf", intermediate=True)
-            for model in trimmed["transcript"]:
-                references["evidence_transcript_id"].setdefault(
-                    model.id, (model.location, model.exons, model.id.partition(":")[2]),
-                )
-            result.setdefault("snapshot_options", []).append("resolve_trimmed")
-    snap = work / "genome.fna.snap.filtered.gff"
-    if resolve_snap and snap.exists():
-        references["evidence_protein_id"] = {
-            model.id: (model.location, model.cds)
-            for model in load(snap, intermediate=True)["cds"]
-        }
-        result.setdefault("snapshot_options", []).append("resolve_snap")
-    for name in annotation:
-        if name in {"genome.fna.u.cds.gff", "genome.fna.best_unused_proteins.gff"} and not (work / name).exists():
-            result[name] = []
-            continue
-        models = load(work / name, intermediate=".pseudo_label" not in name, evidence_references=references)
-        result[name] = sorted(_serialized((kind, model.key)) for kind, records in models.items() for model in records)
-    sequences = ["genome.fna.proteins.fasta", "genome.fna.transcripts.fasta"]
-    if scenario.functional:
-        sequences.extend(("genome.fna.functional_note.proteins.fasta", "genome.fna.functional_note.transcripts.fasta"))
-        if functional_notes:
-            result.setdefault("snapshot_options", []).append("functional_notes")
-            for suffix in ("pseudo_label.gff", "pseudo_label.extra.gff"):
-                name = f"genome.fna.functional_note.{suffix}"
-                result[f"{name}#notes"] = sorted(
-                    _serialized((row.kind, row.seqid, row.strand, row.start, row.end, row.attrs.get("Note")))
-                    for row in read_features(work / name) if row.kind in {"gene", "mRNA"}
-                )
-    for name in sequences:
-        result[name] = sorted(_fasta_records(work / name, notes=functional_notes and ".functional_note." in name))
-    if not scenario.checkpoint:
-        if scenario.proteins:
-            result["soct.faa.uniq"] = sorted(_fasta_records(work / "soct.faa.uniq"))
-        result["genome.fna.junc.bed"] = sorted((work / "genome.fna.junc.bed").read_text().splitlines())
-    return result
+def _prior_baseline(ref: str | None) -> dict:
+    if not ref:
+        return {}
+    path = BASELINE.relative_to(REPOSITORY)
+    git = ["git", "-C", str(REPOSITORY)]
+    tree = subprocess.check_output([*git, "ls-tree", ref, "--", path], text=True)
+    if not tree:
+        return {}
+    return _load_baseline(subprocess.check_output([*git, "show", f"{ref}:{path}"], text=True))
 
 
-def delta(expected: dict[str, list[str]], actual: dict[str, list[str]]) -> dict:
-    changes = {}
-    for name in sorted(expected.keys() | actual.keys()):
-        base, query = Counter(expected.get(name, ())), Counter(actual.get(name, ()))
-        missing = sorted((base - query).elements())
-        added = sorted((query - base).elements())
-        if missing or added or (name in expected) != (name in actual):
-            changes[name] = {"upstream_only": missing, "eviannpy_only": added}
-    return changes
+def check_baseline(observed: dict, baseline: dict, previous: dict) -> tuple[list[str], dict]:
+    errors, replacements = [], {}
+    for name, scores in observed.items():
+        entry = baseline[name]
+        mismatches = [key for key in METRICS.values() if scores[key] != entry[key]]
+        if mismatches:
+            for key in mismatches:
+                errors.append(f"{name} {key}: baseline {entry[key]:.1f}, measured {scores[key]:.1f}")
+            replacements[name] = entry | scores
+        if name in previous:
+            lowered = [key for key in METRICS.values() if entry[key] < previous[name][key]]
+            if lowered and not entry.get("reason", "").strip():
+                errors.append(f"{name}: lowered {', '.join(lowered)} requires a non-empty reason")
+    return errors, replacements
 
 
-def fingerprint(changes: dict) -> dict:
-    return {
-        name: {
-            "upstream_only": len(change["upstream_only"]),
-            "eviannpy_only": len(change["eviannpy_only"]),
-            "sha256": sha256(_serialized(change).encode()).hexdigest(),
-        }
-        for name, change in changes.items()
-    }
-
-
-def _write_golden(path: Path, records: dict) -> None:
-    with path.open("wb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as compressed:
-        with io.TextIOWrapper(compressed, encoding="utf-8") as output:
-            json.dump(records, output, sort_keys=True, separators=(",", ":"))
-            output.write("\n")
+def _report(results: dict, errors: list[str], replacements: dict) -> None:
+    lines = [
+        "### S. pombe RefSeq F1",
+        "",
+        "| Scenario | Transcript | CDS | Gene | Coding gene | Wall (s) |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for name, result in results.items():
+        scores = result["scores"]
+        fields = [f"{scores[key]:.1f}" if scores else "—" for key in METRICS.values()]
+        lines.append("| " + " | ".join((name, *fields, f"{result['seconds']:.2f}")) + " |")
+    if errors:
+        lines.extend(("", "### Baseline check failed", "", *[f"- {error}" for error in errors]))
+    if replacements:
+        lines.extend(("", "Replace these entries in `tests/f1_baseline.json`.",
+                      "For any F1 below the base revision, add a per-scenario `reason`.",
+                      "", "```json", json.dumps(replacements, indent=2), "```"))
+    summary = "\n".join(lines) + "\n"
+    print(summary, end="")
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(path).open("a") as stream:
+            stream.write(summary)
 
 
 def main() -> int:
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("generate", "check"))
+    parser.add_argument("mode", choices=("run", "measure", "check"))
     parser.add_argument("workdir", type=Path)
-    parser.add_argument("--threads", type=int, default=8)
-    parser.add_argument("--suite", choices=("all", "core", "rna", "options"), default="all")
-    parser.add_argument("--case", action="append", choices=[scenario.name for scenario in SCENARIOS],
-                        help="Run only the selected case. May be repeated.")
-    parser.add_argument("--output", type=Path, default=GOLDEN, help="Golden directory")
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--suite", choices=("all", *SUITES), default="all")
+    parser.add_argument("--base", help="Compare baseline reductions against this Git revision")
+    parser.add_argument("--baseline", type=Path, default=BASELINE)
     args = parser.parse_args()
-    root = args.workdir.resolve()
-    root.mkdir(parents=True)
-    ingredients = _prepare(root)
-    generation = args.mode == "generate"
-    upstream = _upstream(root) if generation else None
-    allowances = {}
-    if generation:
-        args.output.mkdir(parents=True, exist_ok=True)
-    else:
-        allowances = json.loads((args.output / "accepted.json").read_text())
+    if args.threads < 1:
+        parser.error("--threads must be positive")
 
-    ok = True
-    for scenario in SCENARIOS:
-        if args.suite != "all" and scenario.suite != args.suite:
-            continue
-        if args.case and scenario.name not in args.case:
-            continue
-        work = _run(root, scenario, ingredients, upstream, args.threads)
-        path = args.output / f"{scenario.name}.json.gz"
-        if generation:
-            _write_golden(path, snapshot(work, scenario, resolve_snap=True, resolve_trimmed=True,
-                                         functional_notes=True))
-            continue
-        with gzip.open(path, "rt") as golden:
-            expected = json.load(golden)
-        options = expected.get("snapshot_options", ())
-        actual = snapshot(work, scenario, resolve_snap="resolve_snap" in options,
-                          resolve_trimmed="resolve_trimmed" in options, functional_notes="functional_notes" in options)
-        changes = delta(expected, actual)
-        observed = fingerprint(changes)
-        approved = allowances.get(scenario.name, {})
-        if observed != approved:
-            print(f"{scenario.name}: unexpected annotation changes", flush=True)
-            print(json.dumps({"observed": observed, "approved": approved}, indent=2))
-            (work / "differences.json").write_text(json.dumps(changes, indent=2) + "\n")
-            for name, change in changes.items():
-                print(f"{name}: {change['upstream_only'][:1]} / {change['eviannpy_only'][:1]}")
-            ok = False
-        else:
-            print(f"{scenario.name}: matches golden with {len(approved)} approved changed outputs", flush=True)
-    return 0 if ok else 1
+    root = args.workdir.resolve()
+    selected = tuple(scenario for scenario in SCENARIOS if args.suite in ("all", scenario.suite))
+    result_file = root / "results.json"
+    if args.mode == "check":
+        results = json.loads(result_file.read_text())
+    else:
+        root.mkdir(parents=True)
+        fixtures = _prepare(root, selected)
+        results = {scenario.name: _run(root, scenario, fixtures, args.threads) for scenario in selected}
+        result_file.write_text(json.dumps(results, indent=2) + "\n")
+    if results.keys() != {scenario.name for scenario in selected}:
+        raise ValueError("Result scenarios do not match the selected suite")
+    for scenario in selected:
+        scores = results[scenario.name]["scores"]
+        if not (scores is None if scenario.error else _valid_scores(scores)):
+            raise ValueError(f"Invalid result for {scenario.name}")
+
+    errors, replacements = [], {}
+    if args.mode != "measure":
+        baseline = _load_baseline(args.baseline.read_text())
+        if baseline.keys() != ANNOTATIONS:
+            raise ValueError("Baseline must contain exactly the scenarios that produce annotations")
+        observed = {name: result["scores"] for name, result in results.items() if result["scores"] is not None}
+        errors, replacements = check_baseline(observed, baseline, _prior_baseline(args.base))
+    _report(results, errors, replacements)
+    return int(bool(errors))
 
 
 if __name__ == "__main__":

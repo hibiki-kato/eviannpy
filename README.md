@@ -64,6 +64,6 @@ evidence. eviannpy verifies the checkpoint and writes each stage's checksum
 marker after publishing its outputs.
 
 Run `eviannpy --help` for the full evidence and output options. See
-[continuous integration](docs/ci.md) for the pinned annotation comparisons
-and golden refresh procedure, and [CITATION.cff](CITATION.cff) for citation
+[continuous integration](docs/ci.md) for the RefSeq F1 checks and baseline
+update procedure, and [CITATION.cff](CITATION.cff) for citation
 metadata.
