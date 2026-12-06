@@ -1,7 +1,16 @@
+from collections import Counter
+import gzip
 from pathlib import Path
+from shutil import which
 
+import pytest
+
+from eviannpy.io.annotation import read_features
 from eviannpy.io.reads import load_manifest
+from eviannpy.stages.common import EvidenceMode, Inputs
+from eviannpy.stages.splice_filter import prepare_transcripts
 from eviannpy.stages.transcripts_merge import _junction_counts, _strand
+from eviannpy.tools import Tools
 
 
 def test_fixture_manifest_resolves_relative_mates():
@@ -19,4 +28,29 @@ def test_junction_counts_use_reference_offsets():
     assert counts == {("chr", 20, 25): 2, ("chr", 31, 46): 2}
     assert _strand(b"GAAAG", 0, 5) == "+"
     assert _strand(b"CAAAC", 0, 5) == "-"
+
+
+@pytest.mark.skipif(not all(map(which, ("gffread", "gffcompare"))), reason="requires gffread and gffcompare")
+def test_prepare_transcripts_with_no_single_exon_models(tmp_path, monkeypatch):
+    fixture = Path(__file__).resolve().parent / "data" / "spom-checkpoint"
+    monkeypatch.chdir(tmp_path)
+    tools = Tools(Path("tools.log"))
+    config = Inputs(
+        genome=Path("genome.fna"), proteins=Path("soct.faa"), threads=1, max_intron=112210,
+        min_prot=75, lnc_min_tpm=0.0, partial=False, mito=Path("mito.txt"), external=None,
+        mode=EvidenceMode.PROTEIN_ONLY,
+    )
+    gtf = config.file("merged.gtf")
+    original = gzip.decompress((fixture / f"{gtf}.gz").read_bytes())
+    gtf.write_bytes(tools.run("gffread", "-T", "-U", stdin=original))
+    palign = config.protein_alignment
+    palign.write_bytes(gzip.decompress((fixture / f"{palign}.gz").read_bytes()))
+    expected = Counter(read_features(gtf))
+    assert expected
+    assert b"exonCount=1;" not in tools.run("gffread", "--tlf", gtf)
+
+    annotated = prepare_transcripts(config, tools, palign)
+
+    assert annotated.stat().st_size > 0
+    assert Counter(read_features(config.file("gtf"))) == expected
     assert _strand(b"GAAAC", 0, 5) == "."

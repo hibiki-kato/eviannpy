@@ -58,6 +58,18 @@ The separate Iso-Seq, mixed-library, external-CDS-only, and functional cases
 match the corresponding upstream snapshots. The missing-evidence run gives
 upstream's exit status and diagnostic when its Swiss-Prot fallback is unavailable.
 
+**Better.** When the simulated Iso-Seq library runs by itself, both
+runs assemble 159 multiexon transcripts and zero single-exon
+transcripts. In upstream's strand cleanup, `grep 'exonCount=1;'` exits 1
+and the `&&` chain stops before writing the cleaned GTF. Upstream produces
+no final annotation. eviannpy continues with an empty single-exon set and
+outputs 1,301 loci and 1,302 transcripts. The S. pombe RefSeq comparison
+finds 1,184 exact CDS matches (CDS F1 36.9). For example, the transcript
+on `NC_003424.3:126951–129294(-)` becomes a three-exon coding model. The
+simulated library probes this input path. A pytest also runs strand
+cleanup on the existing checkpoint with single-exon records removed.
+[Upstream findings](upstream_findings.md)
+
 ## Python splice scoring and masking
 
 | Stage and cause | Size | RefSeq judgment | Example |
