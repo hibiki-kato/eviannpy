@@ -1,0 +1,57 @@
+# Stage map for EviAnn f39cb9b
+
+Line numbers refer to the [pinned driver](../upstream/eviann/src/eviann.sh).
+Module names are planned entry points. `G` is the genome FASTA basename,
+including its extension, and `P` is the input protein FASTA basename. The
+table lists persistent outputs and the intermediate files consumed by later
+stages. Upstream removes many intermediates unless `--debug` is enabled.
+
+| Lines | Planned module | Upstream marker | Reads | Writes |
+| --- | --- | --- | --- | --- |
+| 1–311 | `cli`, `driver`, `tools` | None | CLI options, genome, RNA manifest or related-species transcripts, protein and external CDS paths | Genome link in the run directory, optional Swiss-Prot download, max-intron setting |
+| 313–410 | `stages.transcripts_assemble` | `transcripts_assemble.success`, with nested `align-build.success` at 401–405 | Genome, RNA manifest, FASTA/FASTQ/BAM reads or related-species transcript FASTA | Optional `G.hst.*` index, `tissue*.bam.sorted.bam`, `tissue*.bam.sorted.bam.gtf`, generated alignment and StringTie scripts |
+| 412–478 | `stages.transcripts_merge` | `transcripts_merge.success` | Tissue BAMs and GTFs, genome | `G.junc.bed`, `G.merged.gtf`, transient gffcompare tracking/combined GTF |
+| 480–493 | `stages.protein2genome_deduplicate` | `protein2genome.deduplicate.success` | Protein FASTA | `P.uniq` when a protein FASTA is present |
+| 495–508 | `stages.protein2genome_align` | `protein2genome.align.success` | Genome, `P.uniq`, max-intron setting | `G.P.uniq.palign.gff`, empty when no protein FASTA was supplied |
+| 510–608 | `stages.merge` | `merge.success` at 920 | `G.merged.gtf`, `G.P.uniq.palign.gff` or `-c` CDSs, genome | `G.palign.fixed.gff`, optional `P.cds`, strand-cleaned `G.gtf`, `G.protref.annotated.gtf`, first-pass `G.k.gff`, `G.utrs.gff`, `G.cds.gff` |
+| 610–752 | `stages.merge` | Same marker | Genome, `G.k.gff`, `G.gtf`, `G.junc.bed`, `G.protref.annotated.gtf`, `G.utrs.gff`, `G.cds.gff`, `G.palign.fixed.gff` | `G.coding.pwm`, optional `G.neg.pwm`, `G.num_introns.txt`, transcript scores and WAM threshold, `G.spliceFiltered.gtf`, `G.protref.spliceFiltered.annotated.gtf`, second-pass `G.k.gff`, `G.u.gff`, `G.unused_proteins.gff`, `G.abundanceFiltered.spliceFiltered.gtf` |
+| 754–851 | `stages.merge` | Same marker | Second-pass models, protein FASTA and `P.uniq`, genome, coding and negative PWMs, intron counts, optional `-c` CDSs | `G.best_unused_proteins.gff`, `G.u.cds.gff`, `G.j_proteins.gtf`, optional `P.all` and updates to the alignments and unused models |
+| 853–921 | `stages.merge` | Same marker | `G.palign.fixed.gff`, `G.u.cds.gff`, `G.best_unused_proteins.gff`, `G.j_proteins.gtf`, filtered GTF, genome, coding PWM, proteins and optional mitochondrial contig list | `G.all.combined.gtf`, `G.palign.all.gff`, `G.protref.all.annotated.class.gff`, broken/good CDS FASTAs and reference hits, optional `G.fixed_cds.txt`, final `G.k.gff` and `G.u.gff` |
+| 923–1022 | `stages.ab_initio` | `ab_initio.success` | Genome, `G.k.gff`, `G.spliceFiltered.gtf`, fixed/all CDS alignments and final-merge inputs | SNAP training data in `ab_initio/`, `G.spliceFiltered.nomatch.gtf`, `G.snap.combined.gtf`, `G.snap.filtered.gff`, optionally revised `G.k.gff` and `G.u.gff` |
+| 1024–1037 | `stages.loci` | `loci.success` | `G.k.gff`, `G.u.gff` | `G.k.std.gff`, `G.locus_transcripts`, `G.gff` |
+| 1039–1088 | `stages.pseudo_detect` | `pseudo_detect.success` | `G.gff`, genome | `G.proteins.fasta` and single-/multi-exon subsets, optional `G.sex2mex.blastp`, `G.pseudo_label.gff` |
+| 1090–1092 | `stages.build` | None | `G.pseudo_label.gff`, genome | Final `G.proteins.fasta` and `G.transcripts.fasta` |
+| 1093–1124 | `stages.functional` (annotation), `driver` (summary) | `functional.success` when functional annotation is enabled | Pseudogene-labeled GFF and final FASTAs, existing or downloaded Swiss-Prot | `G.maker2uni.blastp`, `G.functional_note.pseudo_label.gff`, `G.functional_note.{proteins,transcripts}.fasta`, summary counters |
+| 1126–1144 | `driver` | None | Intermediate files and debug setting | Removes selected intermediates |
+| 1146–1164 | `stages.add_external` | `add_external.success` when `--extra` is supplied | `--extra` GFF and pseudogene-labeled GFF with functional notes when available | `G.pseudo_label.extra.gff` or `G.functional_note.pseudo_label.extra.gff` |
+
+The pin has ten top-level success markers and the nested HISAT2 marker.
+The `build` row names the unmarked FASTA export. External CDS evidence
+(`-c`) is handled inside `merge`, with separate paths for CDS-only input
+(519–529) and CDS plus protein evidence (820–851). The latter sets
+`AB_INITIO=0` within that merge execution. `add_external` implements the
+later `--extra` feature import after optional functional annotation.
+
+## Old port inventory
+
+The reference checkout is `hibiki-kato/eviann-nf-py` at `a32278f`.
+**Yes** identifies an output match on the checked input or a byte-identical
+helper. **Approximate** identifies useful code that still needs parity checks
+or changes. **Missing** identifies a gap in the old port. The Python port
+will use a function only after its parity tests pass.
+
+| Planned stage | What the old port has | Reuse assessment for f39cb9b |
+| --- | --- | --- |
+| Driver and preflight | Nextflow workflow and configuration. `gff_ops.py` estimates maximum intron size. | **Missing** standalone CLI, native tool discovery and marker-based resume. The intron-size function is **approximate** pending an input/output comparison. |
+| `transcripts_assemble` | `rna_alignment.nf` and nf-core modules for indexing, short/long reads, BAM and mixed assembly. | **Approximate.** Check manifest dispatch, the related-species strand repair and repeat handling at 316–333, tool arguments and filenames. |
+| `transcripts_merge` | `MERGE_TISSUE_GTFS`, `JUNCTION_COUNTS` and `pipeline_ops.py` cover single/multi-sample merging and junction counts. | **Approximate.** Verify single-sample naming, the multi-sample support/TPM rule, and junction grouping and ordering against pinned outputs. |
+| `protein2genome_deduplicate` | `DEDUPLICATE_PROTEINS` and `gff_ops.py fasta-one`. | **Yes** for the S. pombe protein input. Running both deduplication paths produced identical SHA-256 digests. Check FASTA edge cases before copying. |
+| `protein2genome_align` | miniprot nf-core wrapper and Python `convert-miniprot-gff`. | **Approximate.** The old workflow can chunk miniprot input and derive a different command. Check the converter with the pinned flags and the empty-alignment path. |
+| `merge` | `combine_*.py`, `pipeline_ops.py`, `splice_sites.py`, `score_transcripts.py`, `check_cds.py`, and Nextflow workflows for ORF detection and repair. `external_cds.nf` prepares `-c` evidence early. | **Approximate.** First, second, and final combine passes have known differences. The old external-CDS flow lacks the pin’s late `externalk`/`externalt`/`externalu` path and current duplicate-CDS suppression. Validate filters, scores, and repair separately before reuse. |
+| `ab_initio` | No SNAP workflow. | **Missing.** Port training, masked predictions, `trmap` filtering and conditional recombine from lines 923–1022. |
+| `loci` | `REASSIGN_LOCI` and GFF helpers for CDS interval clustering and ID reassignment. | **Approximate.** Verify clustering boundaries, attribute handling, and feature IDs. |
+| `pseudo_detect` | `LABEL_PSEUDOGENES_AND_EXPORT_FASTA`, `gff_ops.py` and BLASTP. | **Approximate.** Compare grouped exon IDs, FASTA headers, and the labels and CDS features retained after filtering. |
+| `build` | Final `gffread` command in `LABEL_PSEUDOGENES_AND_EXPORT_FASTA`. | **Approximate.** The gffread argument pattern matches. Check both FASTAs with the pinned pseudogene GFF. |
+| `functional` | `FUNCTIONAL_ANNOTATION`, Swiss-Prot download and two Perl functional-note helpers. | **Approximate.** Both helpers are byte-identical to the pin. The workflow uses a different download URL and output handling to recheck. |
+| Cleanup | Nextflow task work directories and publishing rules. | **Missing.** Port the upstream cleanup and debug-file behavior in the driver. |
+| `add_external` | `ADD_EXTRA_FEATURES` invokes `add_features.pl` after functional annotation, when enabled. | **Approximate.** The helper is byte-identical. Verify output naming, marker gating and dependency invalidation. |
