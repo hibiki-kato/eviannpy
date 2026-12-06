@@ -52,11 +52,10 @@ jobs:
           activate-environment: ""
       - name: Create the tool environment
         run: conda create --file environment.yml --strict-channel-priority --yes
-      - name: Build tools and install the eviannpy wheel
+      - name: Install the eviannpy wheel
         run: |
           set -euo pipefail
           conda activate eviannpy
-          bash scripts/setup_aux_tools.sh "$RUNNER_TEMP/eviannpy-tools"
           python -m pip wheel --no-deps --no-build-isolation --no-cache-dir \
             --wheel-dir "$RUNNER_TEMP/wheels" .
           python -m pip install --no-deps "$RUNNER_TEMP"/wheels/eviannpy-*.whl
@@ -67,7 +66,6 @@ jobs:
         run: |
           set -euo pipefail
           conda activate eviannpy
-          export PATH="$RUNNER_TEMP/eviannpy-tools/bin:$RUNNER_TEMP/eviannpy-tools/transdecoder:$PATH"
           python scripts/check_no_perl.py
           python -m pytest -q
           python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite "$SUITE" --base "$BASE_REVISION"
@@ -76,6 +74,51 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: annotation-logs-${{ matrix.suite }}
+          path: |
+            ${{ runner.temp }}/annotation-check/*/run.log
+            ${{ runner.temp }}/annotation-check/*/eviannpy.log
+            ${{ runner.temp }}/annotation-check/*/command.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  macos:
+    name: macOS core
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.run_annotation != 'false' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          activate-environment: ""
+      - name: Create the tool environment
+        run: conda create --file environment.yml --strict-channel-priority --yes
+      - name: Install eviannpy
+        run: |
+          conda activate eviannpy
+          python -m pip install --no-deps --no-build-isolation .
+      - name: Run unit tests and the core RefSeq F1 checks
+        env:
+          BASE_REVISION: ${{ needs.changes.outputs.base }}
+        run: |
+          set -euo pipefail
+          conda activate eviannpy
+          python -m pytest -q
+          python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite core --base "$BASE_REVISION"
+      - name: Keep run logs of a failed suite
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: annotation-logs-macos-core
           path: |
             ${{ runner.temp }}/annotation-check/*/run.log
             ${{ runner.temp }}/annotation-check/*/eviannpy.log

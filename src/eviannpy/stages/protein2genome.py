@@ -4,8 +4,9 @@ from itertools import groupby
 from pathlib import Path
 import re
 
+from ..io import fasta
 from ..io.annotation import Feature, write_lines
-from ..tools import Tools
+from ..tools import SORT_ENV, Tools
 from .common import EvidenceInputs
 
 
@@ -13,18 +14,17 @@ _ALIGNMENT = re.compile(r"^ID=\S+;Rank=\S+;Identity=(\d+\.\d+);Positive=(\d+\.\d
 
 
 def deduplicate(config: EvidenceInputs, tools: Tools) -> None:
-    records = tools.run("ufasta", "one", stdin=config.proteins).decode()
     sequence_table = Path("protein-sequences.txt")
     with sequence_table.open("w") as table:
         name = ""
-        for line in records.splitlines():
+        for line in fasta.one_line(config.proteins):
             if line.startswith(">"):
                 name = line.split()[0]
             else:
                 sequence = line.split()
                 print(name, sequence[0] if sequence else "", file=table)
     sorted_table = Path("protein-sequences.sorted.txt")
-    tools.run("sort", "-S", "10%", "-k2,2", sequence_table, stdout=sorted_table)
+    tools.run("sort", "-S", "10%", "-k2,2", sequence_table, stdout=sorted_table, env=SORT_ENV)
     with sorted_table.open() as rows, config.unique_proteins.open("w") as out:
         for sequence, duplicates in groupby(rows, key=lambda row: row.rstrip("\n").partition(" ")[2]):
             name = next(duplicates).partition(" ")[0]

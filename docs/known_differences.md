@@ -147,5 +147,6 @@ Checkpoint input checksums are verified before merge. These differences
 affect resume and provenance. RefSeq scoring does not apply to them.
 
 The wheel contains the Python implementation. The reference checkout
-supplies the pinned comparison and the patched TransDecoder archive.
-TransDecoder and SNAP's scripts run as separate tools.
+supplies the pinned comparison. TransDecoder and SNAP's scripts run as
+separate tools from conda; see the [toolchain notes](toolchain.md) for
+where they differ from upstream's bundled copies.

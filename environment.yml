@@ -19,5 +19,7 @@ dependencies:
   - samtools=1.24
   - blast=2.17.0
   - snap=2017_03_01
+  - transdecoder=5.7.1
+  - coreutils=9.12
   - perl=5.32.1
   - wget
