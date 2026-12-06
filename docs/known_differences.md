@@ -35,6 +35,17 @@ CDS precision from 88.7 to 89.1, and CDS F1 from 78.9 to 79.0. Transcript F1
 and all three Gene metrics were equal. The user approved keeping both
 neutral changes. [Upstream findings](upstream_findings.md)
 
+## S. pombe full workflow
+
+At Perl seed and perturbation `0/0`, the full-read and subsampled Python
+runs match upstream on final GFF, protein FASTA, and transcript FASTA
+bytes. All 28 annotation-content comparisons match in each run.
+
+| Stage and cause | Size | RefSeq judgment | Example |
+| --- | --- | --- | --- |
+| Transcript assembly and merge, upstream StringTie ordering | StringTie varied its `STRG` IDs on equivalent assemblies. The merged GTF had 1,017 changed `oId` aliases on full reads and 54 on the subsample, with the same merged IDs and transcript chains. Two upstream runs on the subsample also differed at 52 aliases. | **Neutral.** The aliases changed intermediate labels. Final RefSeq matches and every metric are the same between seed-zero upstream and eviannpy. | On `NC_003421.2:20701–24414`, both full-read runs produced `MSTRG_00000003:2:4832.918544`. Its `oId` was `STRG.2719.1` upstream and `STRG.2718.1` in the Python run. |
+| SNAP and downstream locus grouping, upstream seed variation | The second upstream subsample run at seed and perturbation `1/2` differed by 33/37 SNAP transcript records before evidence filtering and 9/8 after. Final upstream-only records by seed were 12/13 loci, 46/46 transcripts, and 46/46 CDS with key evidence attributes. | **Upstream nondeterminism.** Both upstream seeds retain 901 exact transcript matches and 1,370 exact CDS matches. Gene precision changes from 92.8 to 92.5 across the two upstream runs. The Python comparison uses the `0/0` baseline. | The `0/0` run includes `NC_003421.2-snap.21f.33` at `NC_003421.2:917311–918326` before evidence filtering. |
+
 ## Resume and packaging
 
 Stages work in private temporary directories and publish outputs before
