@@ -3,9 +3,8 @@
 eviannpy is an unofficial Python reimplementation of EviAnn designed to be
 easy to read, debug, and extend. It uses upstream EviAnn main at `f39cb9b` as
 the baseline and aims for annotation results that are as good or better.
-Annotation differences will be evaluated against RefSeq and recorded in
-`docs/known_differences.md`. This repository currently contains the package
-skeleton.
+Annotation differences are evaluated against RefSeq and recorded in
+`docs/known_differences.md`.
 
 The original EviAnn was developed by Aleksey V. Zimin, Daniela Puiu, Mihaela
 Pertea, James A. Yorke, and Steven L. Salzberg. [EviAnn source](https://github.com/alekseyzimin/eviann)
@@ -17,3 +16,17 @@ Licensed under the [GNU General Public License v3.0](LICENSE).
 
 See the [toolchain setup](docs/toolchain.md) to create the development
 environment and provision the two auxiliary tools.
+
+## Annotate a checkpoint
+
+```sh
+eviannpy --checkpoint /path/to/evidence --workdir /path/to/run \
+  -g genome.fna -p proteins.faa -t 8 --debug
+```
+
+The checkpoint supplies the assembled transcripts, junction counts, and
+protein alignments with a `manifest.json` of file checksums. The command
+starts at EviAnn's merge stage and writes `<genome>.pseudo_label.gff` and
+its FASTA exports. Supply `-c external_cds.gff3` to include external CDS
+evidence. The Python stages use the Perl kernels packaged from `f39cb9b`
+for coding sequence reconstruction and splice scoring.
