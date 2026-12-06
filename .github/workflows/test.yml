@@ -71,3 +71,23 @@ jobs:
           python scripts/check_no_perl.py
           python -m pytest -q
           python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite "$SUITE" --base "$BASE_REVISION"
+
+  result:
+    name: Annotation result
+    needs: [changes, compare]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require change detection and every suite to pass or be skipped for docs-only changes
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RUN_ANNOTATION: ${{ needs.changes.outputs.run_annotation }}
+          COMPARE: ${{ needs.compare.result }}
+        run: |
+          echo "changes=$CHANGES run_annotation=$RUN_ANNOTATION compare=$COMPARE"
+          [ "$CHANGES" = success ] || exit 1
+          if [ "$RUN_ANNOTATION" = false ]; then
+            [ "$COMPARE" = skipped ]
+          else
+            [ "$COMPARE" = success ]
+          fi

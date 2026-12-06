@@ -4,7 +4,7 @@ The annotation workflow builds and installs the wheel on `ubuntu-latest`,
 runs pytest, and checks the source tree for Perl. SNAP and TransDecoder
 remain external tools.
 
-| Required check | Coverage |
+| Suite job | Coverage |
 | --- | --- |
 | Compare core | Both checkpoints, subsampled paired reads, and fresh paired reads with proteins and external CDSs. |
 | Compare rna | Related transcripts alone and with reads, one paired library, simulated Iso-Seq with a separate paired library, and a mixed library. |
@@ -27,8 +27,12 @@ Any change to `src/`, `tests/`, `scripts/`, `.github/`, `environment.yml`,
 `pyproject.toml`, or the upstream submodule runs all four, including Markdown
 changes under those directories. If the previous push revision is unavailable,
 the workflow runs the full suite. A weekly run on Mondays at 05:37 UTC
-also covers every case. The annotation checks are evaluated at the job
-level so documentation-only PRs satisfy the ruleset.
+also covers every case.
+
+The ruleset requires one check, `Annotation result`. It passes when every
+suite job passes, or when all of them were skipped for a documentation-only
+change. A skipped matrix job reports its name with the matrix expression
+unexpanded, so the suite names themselves cannot be required checks.
 [GitHub required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
 
 ## RefSeq F1 baseline
