@@ -108,14 +108,14 @@ jobs:
         run: |
           conda activate eviannpy
           python -m pip install --no-deps --no-build-isolation .
-      - name: Run unit tests and the core RefSeq F1 checks
+      - name: Run unit tests and the core RefSeq F1 checks within 0.2
         env:
           BASE_REVISION: ${{ needs.changes.outputs.base }}
         run: |
           conda activate eviannpy
           set -euo pipefail
           python -m pytest -q
-          python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite core --base "$BASE_REVISION"
+          python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite core --base "$BASE_REVISION" --tolerance 0.2
       - name: Keep run logs of a failed suite
         if: failure()
         uses: actions/upload-artifact@v7.0.2

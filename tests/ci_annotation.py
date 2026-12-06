@@ -310,15 +310,19 @@ def _prior_baseline(ref: str | None) -> dict:
     return _load_baseline(subprocess.check_output([*git, "show", f"{ref}:{path}"], text=True))
 
 
-def check_baseline(observed: dict, baseline: dict, previous: dict) -> tuple[list[str], dict]:
+def check_baseline(observed: dict, baseline: dict, previous: dict,
+                   tolerance: float = 0.0) -> tuple[list[str], dict]:
+    """Compare scores to the baseline. With a tolerance, only larger differences
+    fail, and no baseline replacement is proposed."""
     errors, replacements = [], {}
     for name, scores in observed.items():
         entry = baseline[name]
-        mismatches = [key for key in METRICS.values() if scores[key] != entry[key]]
+        mismatches = [key for key in METRICS.values() if abs(scores[key] - entry[key]) > tolerance + 1e-9]
         if mismatches:
             for key in mismatches:
                 errors.append(f"{name} {key}: baseline {entry[key]:.1f}, measured {scores[key]:.1f}")
-            replacements[name] = entry | scores
+            if not tolerance:
+                replacements[name] = entry | scores
         if name in previous:
             lowered = [key for key in METRICS.values() if entry[key] < previous[name][key]]
             if lowered and not entry.get("reason", "").strip():
@@ -358,6 +362,8 @@ def main() -> int:
     parser.add_argument("--suite", choices=("all", *SUITES), default="all")
     parser.add_argument("--base", help="Compare baseline reductions against this Git revision")
     parser.add_argument("--baseline", type=Path, default=BASELINE)
+    parser.add_argument("--tolerance", type=float, default=0.0,
+                        help="Accept F1 within this distance of the baseline, for other platforms")
     args = parser.parse_args()
     if args.threads < 1:
         parser.error("--threads must be positive")
@@ -385,7 +391,7 @@ def main() -> int:
         if baseline.keys() != ANNOTATIONS:
             raise ValueError("Baseline must contain exactly the scenarios that produce annotations")
         observed = {name: result["scores"] for name, result in results.items() if result["scores"] is not None}
-        errors, replacements = check_baseline(observed, baseline, _prior_baseline(args.base))
+        errors, replacements = check_baseline(observed, baseline, _prior_baseline(args.base), args.tolerance)
     _report(results, errors, replacements)
     return int(bool(errors))
 

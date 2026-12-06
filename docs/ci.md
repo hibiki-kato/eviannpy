@@ -12,9 +12,13 @@ runs pytest, and checks the source tree for Perl.
 | Compare formats | Paired BAM, Iso-Seq BAM, mixed BAMs, paired FASTA, and single-end FASTQ. |
 
 A separate `macOS core` job runs pytest and the core suite on
-`macos-latest` with a 45-minute timeout. It is not part of
-`Annotation result`, so it does not block merging, until macOS is shown
-to give the same scores.
+`macos-latest` with a 45-minute timeout. It accepts each F1 within 0.2
+of the Linux baseline (`--tolerance 0.2`). On macOS, the annotations
+match Linux in structure except for one non-coding transcript in
+`front-small`, whose ends shift by 1 bp. Upstream `evaluate.sh`,
+however, keeps 5,115 rather than 5,126 RefSeq transcripts as the
+reference there, which moves the scores by about 0.1. The job is not
+part of `Annotation result`, so it does not block merging.
 
 Each suite job has a 30-minute timeout. The formats job derives its files from the
 existing read fixtures. It aligns the BAM inputs single-threaded, sorts
