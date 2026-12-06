@@ -58,6 +58,13 @@ The separate Iso-Seq, mixed-library, external-CDS-only, and functional cases
 match the corresponding upstream snapshots. The missing-evidence run gives
 upstream's exit status and diagnostic when its Swiss-Prot fallback is unavailable.
 
+## Python splice scoring and masking
+
+| Stage and cause | Size | RefSeq judgment | Example |
+| --- | --- | --- | --- |
+| Negative splice model, independent validation of donor and acceptor windows | On the D. melanogaster checkpoint, the Python model counts 172,266 windows. The seed-zero upstream model counts 172,263. The three additional donors change 65 rounded weights by 0.001. The cutoff stays at −2.13424 and the same 43,830 transcripts pass. | **Neutral at splice filtering.** The input windows are evaluated independently of hash order. | `NT_033779.5:6846873(+)` contributes the donor window `ATGGTAATACAAATAC` in Python. |
+| SNAP, masked FASTA contig order | In the S. pombe base checkpoint, literal SNAP identifiers changed at 653 final CDS or mRNA records. The prediction and final model structures match. | **Neutral.** The comparison resolves SNAP protein evidence to strand and CDS coordinates. | On `NC_003421.2:1182796–1185168(+)`, `NC_003421.2-snap.171f.329` and `NC_003421.2-snap.171f.3376` name the same CDS chain. |
+
 ## Resume and packaging
 
 Stages work in private temporary directories and publish outputs before

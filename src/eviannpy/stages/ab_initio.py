@@ -6,6 +6,7 @@ import re
 from ..driver import nonempty
 from ..io.annotation import features, read_features, write_lines
 from ..tools import Tools
+from .splice_models import masked_fasta
 from .common import Inputs, compare, final_combine, gffread, ids, write_bytes, write_ids
 
 
@@ -35,7 +36,7 @@ def run(config: Inputs, tools: Tools) -> None:
     tools.run("hmm-assembler.pl", "-A", "2:30", "-D", "2:15", "-M", "2:15", "-S", "0:9",
               "-C", 4, "-I", 4, "-N", 4, "Org", ".", cwd=directory, stdout=directory / "Org.hmm")
     mask = write_bytes(directory / "mask.gff", gffread(tools, "-M", nomatch))
-    masked = tools.perl("mask_fasta_file.pl", mask, stdin=training_fasta)
+    masked = masked_fasta(training_fasta, mask)
     batches = _fasta_batches(directory, masked)
     snap_input = _predict_strands(config, tools, directory, batches)
     merged = gffread(tools, "-i", config.max_intron, "-T", *snap_input)
@@ -102,16 +103,20 @@ def _fasta_batches(directory: Path, fasta: bytes) -> list[Path]:
 
 
 def _predict_strands(config: Inputs, tools: Tools, directory: Path, batches: list[Path]) -> list[Path]:
-    outputs = []
-    for strand, suffix in (("plus", "f"), ("minus", "r")):
-        def predict(batch: Path) -> Path:
-            output = batch.with_name(f"{batch.name}.{strand}.gff")
-            tools.run("snap", "-lcmask", "-min-score", 0, f"-{strand}", "-gff", "-quiet",
-                      "Org.hmm", batch.name, cwd=directory, stdout=output)
-            return output
+    def predict(job: tuple[str, Path]) -> Path:
+        strand, batch = job
+        output = batch.with_name(f"{batch.name}.{strand}.gff")
+        tools.run("snap", "-lcmask", "-min-score", 0, f"-{strand}", "-gff", "-quiet",
+                  "Org.hmm", batch.name, cwd=directory, stdout=output)
+        return output
 
-        with ThreadPoolExecutor(max_workers=config.threads // 4 + 1) as executor:
-            files = list(executor.map(predict, batches))
+    strands = (("plus", "f"), ("minus", "r"))
+    jobs = [(strand, batch) for strand, _ in strands for batch in batches]
+    with ThreadPoolExecutor(max_workers=2 * (config.threads // 4 + 1)) as executor:
+        predictions = list(executor.map(predict, jobs))
+    outputs = []
+    for index, (strand, suffix) in enumerate(strands):
+        files = predictions[index * len(batches):(index + 1) * len(batches)]
         rows = (
             replace(row, seqid=row.seqid.split()[0], kind="exon",
                     annotation=f'transcript_id "{row.annotation}{suffix}"')

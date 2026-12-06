@@ -4,7 +4,7 @@ import re
 
 from ..io.annotation import Feature, features, read_features, write_lines
 from ..tools import Tools
-from . import readthrough
+from . import readthrough, splice_models
 from .common import Inputs, compare, gffread, ids, write_bytes, write_ids
 
 
@@ -88,7 +88,7 @@ def intron_sites(rows):
             yield row.seqid, donor, acceptor, row.strand, (right - left) / 2
 
 
-def train_splice_models(config: Inputs, tools: Tools) -> None:
+def train_splice_models(config: Inputs, tools: Tools, genome: dict[str, bytes]) -> None:
     f = config.file
     coding = features(gffread(tools, "-F", "--tlf", f("k.gff")).decode().splitlines())
     complete_matches = (
@@ -100,7 +100,7 @@ def train_splice_models(config: Inputs, tools: Tools) -> None:
         positive["don", seqid, donor, strand] = half
         positive["acc", seqid, acceptor, strand] = half
     write_lines(f("num_introns.txt"), [len(positive)])
-    _train(config, tools, "coding", positive)
+    _train(config, genome, "coding", positive)
     if not list(Path().glob("tissue[1-9]*.bam.sorted.bam.gtf")):
         f("neg.pwm").touch()
         return
@@ -127,23 +127,19 @@ def train_splice_models(config: Inputs, tools: Tools) -> None:
                 negative[acceptor_key] = half
             if donor_key not in known and acceptor_key not in known:
                 negative["pair", seqid, donor, acceptor, strand] = half
-    _train(config, tools, "neg", negative)
+    _train(config, genome, "neg", negative)
 
 
-def _train(config: Inputs, tools: Tools, label: str, sites: dict) -> None:
-    table = write_lines(
-        Path(f"{label}-junctions.tsv"),
-        ("\t".join(map(str, key)) + f"\t{half:g}" for key, half in sites.items()),
-    )
-    tools.perl("compute_junction_scores_bed.pl", config.genome, 3,
-               stdin=table, stdout=config.file(f"{label}.pwm"), stderr=config.file(f"{label}.pwm.err"))
+def _train(config: Inputs, genome: dict[str, bytes], label: str, sites: dict) -> None:
+    with config.file(f"{label}.pwm").open("w") as output, config.file(f"{label}.pwm.err").open("w") as diagnostics:
+        splice_models.train(genome, sites, output, diagnostics)
 
 
-def splice_filter(config: Inputs, tools: Tools, annotated: Path, palign: Path) -> Path:
+def splice_filter(config: Inputs, tools: Tools, annotated: Path, palign: Path, genome: dict[str, bytes]) -> Path:
     f = config.file
     source = write_bytes(Path("oriented.gff"), gffread(tools, "-F", f("gtf")))
-    tools.perl("score_transcripts_with_hmms.pl", source, config.genome, f("coding.pwm"), f("neg.pwm"), 3,
-               stdout=f("transcript_splice_scores.txt"), stderr=f("transcript_splice_scores.err"))
+    with f("transcript_splice_scores.txt").open("w") as output, f("transcript_splice_scores.err").open("w") as diag:
+        splice_models.score(source, genome, f("coding.pwm"), f("neg.pwm"), output, diag)
     reliable = (" ".join(match.groups()) for row in read_features(annotated)
                 if (match := _RELIABLE_MATCH.match(row.annotation)))
     write_lines(f("reliable_transcripts_proteins.txt"), reliable)
@@ -156,7 +152,12 @@ def splice_filter(config: Inputs, tools: Tools, annotated: Path, palign: Path) -
     trimmed = write_lines(Path("trimmed.gtf"), readthrough.remove_exons(f("gtf"), sorted(detected)))
     refs = write_lines(Path("readthrough-matches.gtf"), _rename_readthrough(first))
     tlf = gffread(tools, "--tlf", stdin=refs.read_bytes() + trimmed.read_bytes())
-    filtered = tools.perl("filter_by_score.pl", config.genome, stdin=tlf, stderr=f("WAM_THRESHOLD.txt"))
+    rows = features(tlf.decode().splitlines())
+    with f("WAM_THRESHOLD.txt").open("w") as cutoff:
+        filtered_tlf = splice_models.filter_transcripts(rows, int(f("num_introns.txt").read_text()),
+                                                       f("transcript_splice_scores.txt"),
+                                                       f("reliable_transcripts_proteins.txt"), cutoff)
+        filtered = write_lines(Path("splice-filtered.tlf"), filtered_tlf)
     result = write_bytes(f("spliceFiltered.gtf"), gffread(tools, "-T", stdin=filtered))
     if result.stat().st_size == 0:
         raise RuntimeError("Transcript file is empty after splice filtering")

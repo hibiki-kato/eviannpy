@@ -4,8 +4,9 @@ from pathlib import Path
 from ..driver import nonempty
 from ..integrate.candidates import apply_candidates, suppress_used_proteins
 from ..io.annotation import features, read_features, write_lines
+from ..io.reads import fasta_sequences
 from ..tools import Tools
-from . import readthrough
+from . import readthrough, splice_models
 from .annotation_filters import filter_by_abundance, filter_by_class
 from .common import Inputs, combine, compare, final_combine, gffread, ids, names_table, write_bytes, write_ids
 from .orfs import repair_broken_cds, transcript_only_cds
@@ -33,8 +34,9 @@ def run(config: Inputs, tools: Tools) -> None:
     filtered = _class_filter(tools, palign, annotated, Path("first-pass.annotated.gff"))
     combine(config, tools, palign, filtered, empty, empty)
     first_pass_references(config, tools)
-    train_splice_models(config, tools)
-    splice_filtered = splice_filter(config, tools, annotated, palign)
+    genome = fasta_sequences(config.genome)
+    train_splice_models(config, tools, genome)
+    splice_filtered = splice_filter(config, tools, annotated, palign, genome)
     splice_hits = compare(tools, palign, splice_filtered, f("protref.spliceFiltered"))
     matches = filter_by_class(splice_hits, palign)
     keep_file = write_lines(f("transcripts_to_keep.txt"), filter_by_abundance(matches, f("k.gff")))
@@ -47,7 +49,7 @@ def run(config: Inputs, tools: Tools) -> None:
     combine(config, tools, palign, second_input, f("coding.pwm"), empty)
 
     abundance_filtered = _remove_readthroughs(config, tools, splice_filtered)
-    best_unused = _unused_proteins(config, tools)
+    best_unused = _unused_proteins(config, tools, genome)
     u_cds = transcript_only_cds(config, tools)
     proteins_j = _junction_proteins(config, tools, splice_hits, palign, best_unused)
     nonexternal = write_bytes(Path("without-external.gff"), palign.read_bytes())
@@ -113,7 +115,7 @@ def _remove_readthroughs(config: Inputs, tools: Tools, splice_filtered: Path) ->
                        gffread(tools, "-T", "--nids", f("readthroughs.txt"), stdin=retained))
 
 
-def _unused_proteins(config: Inputs, tools: Tools) -> Path:
+def _unused_proteins(config: Inputs, tools: Tools, genome: dict[str, bytes]) -> Path:
     f = config.file
     unused = f("unused_proteins.gff")
     best = f("best_unused_proteins.gff")
@@ -124,10 +126,10 @@ def _unused_proteins(config: Inputs, tools: Tools) -> Path:
                               (replace(row, kind="transcript") if row.kind == "gene" else row
                                for row in read_features(unused)))
     scores = f("protein_splice_scores.txt")
-    tools.perl("score_transcripts_with_hmms.pl", for_scoring, config.genome, f("coding.pwm"), f("neg.pwm"), 3,
-               stdout=scores)
+    with scores.open("w") as output, f("protein_splice_scores.err").open("w") as diagnostics:
+        splice_models.score(for_scoring, genome, f("coding.pwm"), f("neg.pwm"), output, diagnostics)
     introns = int(f("num_introns.txt").read_text())
-    column = 2 + int(introns >= 1024) + int(introns >= 4096)
+    column = splice_models.score_column(introns)
     threshold = float(f("WAM_THRESHOLD.txt").read_text().strip() or 0)
     scores_by_id = {}
     for line in scores.read_text().splitlines():
