@@ -1,0 +1,34 @@
+{
+  "back-c": {
+    "genome.fna.gff": {
+      "eviannpy_only": 16,
+      "sha256": "84fae31997c849bfbbe92b3c48e07777e9c312e56b8e6eaa7e7f0d891a2f0211",
+      "upstream_only": 45
+    },
+    "genome.fna.k.gff": {
+      "eviannpy_only": 17,
+      "sha256": "8f51f2817a1d2b58779f5b47c9a214cb055c9b07972e3168a496d5e5ed27f33d",
+      "upstream_only": 45
+    },
+    "genome.fna.k.std.gff": {
+      "eviannpy_only": 3,
+      "sha256": "a4e1e0c6e310421a960167009873c6fc2a615c95818e38da8ade8ef68097e5b0",
+      "upstream_only": 45
+    },
+    "genome.fna.proteins.fasta": {
+      "eviannpy_only": 1,
+      "sha256": "c11c2b298b8db28385ac94a5a272af1cff0442f546789304b799960a6a64224c",
+      "upstream_only": 15
+    },
+    "genome.fna.pseudo_label.gff": {
+      "eviannpy_only": 16,
+      "sha256": "7be46157cb1b74b1937b6084a0f3cd9c3a7241bd3043aad417708faa1344a2ba",
+      "upstream_only": 45
+    },
+    "genome.fna.transcripts.fasta": {
+      "eviannpy_only": 1,
+      "sha256": "fdb845c9a7fee843fae10a38135e6fd9b6d971eae48859eace05d7e7ba1ef426",
+      "upstream_only": 15
+    }
+  }
+}
