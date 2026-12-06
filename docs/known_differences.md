@@ -32,8 +32,8 @@ retain the candidate decisions above for inspection.
 Upstream scoring reports 3,036 exact transcript matches and 3,640 exact
 CDS matches in both `-c` runs. Transcript precision rose from 67.7 to 67.9,
 CDS precision from 88.7 to 89.1, and CDS F1 from 78.9 to 79.0. Transcript F1
-and all three Gene metrics were equal. The two neutral changes are retained
-pending the milestone review. [Upstream findings](upstream_findings.md)
+and all three Gene metrics were equal. The user approved keeping both
+neutral changes. [Upstream findings](upstream_findings.md)
 
 ## Resume and packaging
 

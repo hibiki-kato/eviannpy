@@ -56,3 +56,33 @@ will use a function only after its comparison tests pass.
 | `functional` | `FUNCTIONAL_ANNOTATION`, Swiss-Prot download and two Perl functional-note helpers. | **Approximate.** Both helpers are byte-identical to the pin. The workflow uses a different download URL and output handling to recheck. |
 | Cleanup | Nextflow task work directories and publishing rules. | **Missing.** Port the upstream cleanup and debug-file behavior in the driver. |
 | `add_external` | `ADD_EXTRA_FEATURES` invokes `add_features.pl` after functional annotation, when enabled. | **Approximate.** The helper is byte-identical. Verify output naming, marker gating and dependency invalidation. |
+
+## Python replacement milestones
+
+Each replacement compares its outputs with upstream main `f39cb9b` at the
+stage boundary and checks the final GFF on the applicable fixtures. Preserve
+the accepted #6/#7 behavior. Use the existing RefSeq rules to classify new
+annotation differences, fix regressions, and record the evidence in
+[`known_differences.md`](known_differences.md). Remove a packaged helper
+after its Python replacement passes those checks.
+
+| Bundled helper | Milestone | Replacement and verification |
+| --- | --- | --- |
+| `extract_utr_transcripts.pl` | 4 · CI | Emit UTR transcript groups from the first-pass coding models. Compare both strands and exon boundaries. |
+| `detect_readthrough_exons.pl` | 4 · CI | Identify UTR exons covered by the reference CDS. Compare the exon cuts and their owning transcripts. |
+| `remove_readthrough_exons.pl` | 4 · CI | Apply the cuts to oriented transcripts. Compare the trimmed models and IDs. |
+| `filter_by_class_code.pl` | 4 · CI | Filter match records using the existing class and extent rules. Compare admitted IDs in each merge pass. |
+| `filter_by_local_abundance.pl` | 4 · CI | Apply locus abundance rules. Compare the set of retained transcript IDs. |
+| `detect_readthroughs.pl` | 4 · CI | Check clustered transcript/CDS spans for readthrough models. Compare the exclusion sets. |
+| `add_cds_to_gff.pl` | 4 · CI | Map transcript-oriented TransDecoder CDSs to genomic exons. Compare phase, endpoints, and both strands. |
+| `reassign_transcripts.pl` | 4 · CI | Reassign coding loci and parent IDs. Compare gene membership and key attributes. |
+| `compute_junction_scores_bed.pl` | 5 · Dmel validation | Count positional 1-, 2-, and 3-mers with NumPy and preserve sparse 7-mer weights. Compare PWM values, rounding, and run time. |
+| `score_transcripts_with_hmms.pl` | 5 · Dmel validation | Use NumPy for strand-oriented window extraction and vectorized Markov table lookups. Compare score columns, thresholds, retained transcripts, and wall time. |
+| `filter_by_score.pl` | 5 · Dmel validation | Apply the pinned score quantile and terminal averaging in Python. Compare the cutoff, rounding, and filtered GTF. |
+| `mask_fasta_file.pl` | 5 · Dmel validation | Mask the complement of the retained intervals using sequence slices. Compare the masked FASTA and SNAP-supported models. |
+| `check_cds.pl` | 6 · Integration | Reuse the strand-oriented coordinate and translation routines to partition repair inputs. Compare good and broken CDS sets and the stable TransDecoder inputs. |
+| `filter_unused_proteins.pl` | 6 · Integration | Express protein-only eligibility and selection on the CDS candidate model. Compare admitted alignments and final protein-only models. |
+| `combine_gene_protein_gff.pl` | 6 · Integration | Port the coding kernel to the candidate list with one strand-oriented start/stop routine and separate selection and suppression. Compare S. pombe and Dmel with and without `-c`, including the accepted #6/#7 changes. |
+| `my_maker_functional_gff` | 7 · Distribution | Apply Swiss-Prot notes to GFF models. Compare annotations on a fixed protein and hit fixture. |
+| `my_maker_functional_fasta` | 7 · Distribution | Apply the same functional notes to FASTA headers. Compare IDs, note text, and sequence bytes. |
+| `add_features.pl` | 7 · Distribution | Import extra gene models with the existing strand-aware overlap rule. Compare admitted features and final GFF. |
