@@ -75,6 +75,33 @@ from 53.2 to 53.9, CDS F1 from 70.1 to 71.1, and gene F1 stays at 83.7.
 See the case report for sensitivity, precision, and the remaining #6 and
 #7 counts before the native integration.
 
+## Native coding integration
+
+The native repair partition produces the same 4,198 good and 911 broken
+CDS transcript sequences as upstream when given the S. pombe base
+checkpoint's final match file. TransDecoder receives those sequences in
+transcript order. Upstream feeds them in Perl hash order. The different
+training order can change repaired endpoints and the pool of transcripts
+offered to SNAP. The table counts final CDS records on each side and the
+subset whose CDS chain exactly matches RefSeq. Each corresponding stage
+delta has a record-level fingerprint in the pinned allowance file.
+[Pinned allowances](../tests/golden/f39cb9b46e1065c0746a944686d78152de884f5e/accepted.json)
+
+| S. pombe scenario | CDS records only upstream / eviannpy | Exact RefSeq only upstream / eviannpy | Judgment and example |
+| --- | ---: | ---: | --- |
+| Base checkpoint | 5 / 6 | 0 / 4 | **Better.** CDS F1 rises 79.5 → 79.6. The repair for XP_013020814.1 on `NC_003421.2(+)` changes the CDS start from 85441 to 85363. |
+| External CDS checkpoint | 19 / 6 | 1 / 2 | **Better.** CDS F1 rises 78.9 → 79.1. The approved fallback at `NC_003423.3:4285921–4288772(-)` and all 14 protein-only suppressions are kept. This also includes differences in repaired endpoints. |
+| Subsampled paired reads | 13 / 14 | 4 / 4 | **Unclear.** CDS and gene F1 agree. Gene precision 92.6 falls between the two upstream seeds at 92.5 and 92.8. XP_013020414.1 on `NC_003421.2(+)` moves from CDS start 1784062 to 1784191. |
+| One paired library | 6 / 6 | 5 / 2 | **Unclear.** CDS precision is 90.2 and the upstream seeds reach 89.8 and 90.5. Both native and pinned seed-zero results give CDS F1 35.9. XP_013020414.1 moves from CDS start 1784191 to 1784062 in this fixture. |
+| Simulated Iso-Seq plus paired reads | 9 / 9 | 7 / 3 | **Unclear.** CDS F1 falls 41.4 → 41.3 on this test fixture. The alternative upstream seed lowers coding gene F1 to 41.0, matching the native run. XP_013016764.1 on `NC_003421.2(+)` moves from CDS start 2072967 to 2073165. |
+| Simulated mixed library | 7 / 7 | 4 / 3 | **Unclear.** CDS F1 stays 39.7. Gene F1 falls 19.9 → 19.7, matching the alternative upstream seed. For XP_013016764.1, the native CDS starts at 2073183. |
+| Functional options | 13 / 13 | 2 / 4 | **Better.** CDS and gene F1 agree and gene precision rises 91.0 → 91.2. One start change is the same XP_013020414.1 repair as on subsampled paired reads. |
+
+The related-transcript, external-CDS-only, and missing-evidence outputs
+match their references. The simulated RNA fixtures cover assembly paths
+with small annotations. Their RefSeq metrics are sensitive to individual
+models.
+
 ## Resume and packaging
 
 Stages work in private temporary directories and publish outputs before

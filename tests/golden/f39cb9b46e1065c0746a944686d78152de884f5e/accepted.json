@@ -1,34 +1,291 @@
 {
-  "back-c": {
+  "back-base": {
     "genome.fna.gff": {
-      "eviannpy_only": 16,
-      "sha256": "84fae31997c849bfbbe92b3c48e07777e9c312e56b8e6eaa7e7f0d891a2f0211",
-      "upstream_only": 45
+      "upstream_only": 17,
+      "eviannpy_only": 19,
+      "sha256": "45f9c18e95ad81934544464938434cee12db1d34212262675ed8626c15e285c9"
     },
     "genome.fna.k.gff": {
+      "upstream_only": 16,
       "eviannpy_only": 17,
-      "sha256": "8f51f2817a1d2b58779f5b47c9a214cb055c9b07972e3168a496d5e5ed27f33d",
-      "upstream_only": 45
+      "sha256": "89bd4c02bccb9684e5e4b2188a5b01afe39cb8ca87664db067bc5eafeb97b45c"
     },
     "genome.fna.k.std.gff": {
-      "eviannpy_only": 3,
-      "sha256": "a4e1e0c6e310421a960167009873c6fc2a615c95818e38da8ade8ef68097e5b0",
-      "upstream_only": 45
+      "upstream_only": 15,
+      "eviannpy_only": 18,
+      "sha256": "e85d672cf98e78916d7fc4e5aa8b399ded7f0297e60147a8b9ab9c4609231150"
     },
     "genome.fna.proteins.fasta": {
-      "eviannpy_only": 1,
-      "sha256": "c11c2b298b8db28385ac94a5a272af1cff0442f546789304b799960a6a64224c",
-      "upstream_only": 15
+      "upstream_only": 5,
+      "eviannpy_only": 6,
+      "sha256": "94667e11af8e838c3dcc3bad3b4f4c77dbfe0e40d28a486194ce6d205a84f8a9"
     },
     "genome.fna.pseudo_label.gff": {
-      "eviannpy_only": 16,
-      "sha256": "7be46157cb1b74b1937b6084a0f3cd9c3a7241bd3043aad417708faa1344a2ba",
-      "upstream_only": 45
+      "upstream_only": 17,
+      "eviannpy_only": 19,
+      "sha256": "d24da4ea7d28879f9eed383760aaff5c1d2abaf78a7211d40b6a8732c934d602"
+    },
+    "genome.fna.snap.combined.gtf": {
+      "upstream_only": 48,
+      "eviannpy_only": 50,
+      "sha256": "e6c8a12ae3f8164ca23ab6f447a7cb0d7baf4567a284ac3d149d862e84c3aeed"
+    },
+    "genome.fna.snap.filtered.gff": {
+      "upstream_only": 15,
+      "eviannpy_only": 12,
+      "sha256": "a543c687f1ea8b8e7d9e37cc16fcecbcd2f4fc24f32282d87850cfbfcd8fb2fe"
     },
     "genome.fna.transcripts.fasta": {
-      "eviannpy_only": 1,
-      "sha256": "fdb845c9a7fee843fae10a38135e6fd9b6d971eae48859eace05d7e7ba1ef426",
-      "upstream_only": 15
+      "upstream_only": 4,
+      "eviannpy_only": 5,
+      "sha256": "ac97d1f67d01c4cf5b9083118acee5f73e9033ffdd400f07bcabfc063acc2ba0"
+    }
+  },
+  "back-c": {
+    "genome.fna.gff": {
+      "upstream_only": 58,
+      "eviannpy_only": 31,
+      "sha256": "492d247ea253cd7b0b0f7c5e9fb12b5a5abfa727e59b6c373ccb690afade4dd9"
+    },
+    "genome.fna.k.gff": {
+      "upstream_only": 58,
+      "eviannpy_only": 32,
+      "sha256": "b591f8b2f0af6779d5da1298abe5a8bd4eb8bc104f2f4db5df19d68dc73f039e"
+    },
+    "genome.fna.k.std.gff": {
+      "upstream_only": 57,
+      "eviannpy_only": 18,
+      "sha256": "14f350ee55e009919c50b6a61c383b3db5c4b59b79f5438cb9a59f8ce9cf7710"
+    },
+    "genome.fna.proteins.fasta": {
+      "upstream_only": 19,
+      "eviannpy_only": 6,
+      "sha256": "537fc40e4cc53df39b7517d76b5884390f198edb640ffc1c80f161557134b99c"
+    },
+    "genome.fna.pseudo_label.gff": {
+      "upstream_only": 58,
+      "eviannpy_only": 31,
+      "sha256": "dda694e152cd4778c69019189798373d979a896de08609d46b21ee0be8adf6b5"
+    },
+    "genome.fna.transcripts.fasta": {
+      "upstream_only": 18,
+      "eviannpy_only": 5,
+      "sha256": "015229cd79fa483874f90e4c082c35da6630a3dfa3cbec419de086d46ab56b34"
+    }
+  },
+  "front-small": {
+    "genome.fna.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 43,
+      "sha256": "152961292ec888b837fad7a49ab2d86d3cfdc0aafafb8b289da953bba7668d3e"
+    },
+    "genome.fna.k.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 42,
+      "sha256": "1ee137bf85eaba18660080140c69391eb8b2dac3ce156eb4e3181aafad6fe456"
+    },
+    "genome.fna.k.std.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 42,
+      "sha256": "b1a28c4f51f12d938a11c3c22110f3c09969e2b82ede101cc2ce32bdd8dcac2f"
+    },
+    "genome.fna.proteins.fasta": {
+      "upstream_only": 13,
+      "eviannpy_only": 14,
+      "sha256": "6744bbcdff86ea60ebc83583229fe6ea647daebf9b2f019aa75cd8742e8e541e"
+    },
+    "genome.fna.pseudo_label.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 43,
+      "sha256": "8402842ce71ca752200da555b4f9dd6a038163d6d7afc051807a19c4ca1861f8"
+    },
+    "genome.fna.snap.combined.gtf": {
+      "upstream_only": 72,
+      "eviannpy_only": 68,
+      "sha256": "e6b81e6ec678895aee84c61fb6320359410841cc8f37fedef4cc3953be4bf8b2"
+    },
+    "genome.fna.snap.filtered.gff": {
+      "upstream_only": 33,
+      "eviannpy_only": 33,
+      "sha256": "422ca5b62f6fcc8c96ba298f715d0e0e4fc8da37489af0fcb18946f897d4218e"
+    },
+    "genome.fna.transcripts.fasta": {
+      "upstream_only": 8,
+      "eviannpy_only": 9,
+      "sha256": "2e7d4466ef14698fcfef98386f0ea828a7a5cabf8de8b22ab7bb1dcf3bb07e38"
+    }
+  },
+  "single-sample": {
+    "genome.fna.gff": {
+      "upstream_only": 16,
+      "eviannpy_only": 16,
+      "sha256": "b1b4cd4fceb314a536ebcf855c0121f8f480c23a939a1c263dd98a8e4ed034c2"
+    },
+    "genome.fna.k.gff": {
+      "upstream_only": 16,
+      "eviannpy_only": 16,
+      "sha256": "7cbc4521f3d357b39b6879aad155f47c57a119d13a82c25bba4b34f29f4d0e7a"
+    },
+    "genome.fna.k.std.gff": {
+      "upstream_only": 16,
+      "eviannpy_only": 16,
+      "sha256": "45b4d480f21b1cd4f91097cb54c550e7c98fc53ddd4d2fb700b3031f70a9e87b"
+    },
+    "genome.fna.proteins.fasta": {
+      "upstream_only": 4,
+      "eviannpy_only": 4,
+      "sha256": "1c24cab58dfdff9eaff368859432f09f074e0c3c8566028b55138b5930e5dc37"
+    },
+    "genome.fna.pseudo_label.gff": {
+      "upstream_only": 16,
+      "eviannpy_only": 16,
+      "sha256": "95d65ea2772950f8c1ac8a17a3fc7bcacd4b33de94fec0f375e3341f5a3c9eab"
+    },
+    "genome.fna.snap.combined.gtf": {
+      "upstream_only": 4,
+      "eviannpy_only": 2,
+      "sha256": "961ffbc14b6b7d380de82f437c5ef8f145921f926f27f683c67c17f9a9cd76c1"
+    },
+    "genome.fna.snap.filtered.gff": {
+      "upstream_only": 0,
+      "eviannpy_only": 3,
+      "sha256": "ed25e14e08527f3293afcd36a899d958d14aadedef8c6c323e0f3d12b4d5741b"
+    },
+    "genome.fna.transcripts.fasta": {
+      "upstream_only": 2,
+      "eviannpy_only": 2,
+      "sha256": "fbdcef0a7eca15683918f50944678d2bf740792e70c11bfb792ef0e1158fadb0"
+    }
+  },
+  "isoseq": {
+    "genome.fna.gff": {
+      "upstream_only": 26,
+      "eviannpy_only": 26,
+      "sha256": "f62279b55fe87636de8aab0728e0ac6597374657a4826243a46962f583c3dc7c"
+    },
+    "genome.fna.k.gff": {
+      "upstream_only": 26,
+      "eviannpy_only": 26,
+      "sha256": "866cb24a645d1d2b614277661a1c979c2a670938a6332af1230d6d3bd0b8f3ee"
+    },
+    "genome.fna.k.std.gff": {
+      "upstream_only": 26,
+      "eviannpy_only": 26,
+      "sha256": "9baaf8aba3b342fba1f93bb7c328073bcecbd5c34a047a33ff8784aa8b0eb956"
+    },
+    "genome.fna.proteins.fasta": {
+      "upstream_only": 8,
+      "eviannpy_only": 8,
+      "sha256": "75dc0a3c19b8705aa8cec6af7f5cbad27754e84ffc39c897f589f8beabf2ebfc"
+    },
+    "genome.fna.pseudo_label.gff": {
+      "upstream_only": 26,
+      "eviannpy_only": 26,
+      "sha256": "92676d75805d8bfdff99883203da63e914a45038ffdd15af944839047c7eef5c"
+    },
+    "genome.fna.transcripts.fasta": {
+      "upstream_only": 5,
+      "eviannpy_only": 5,
+      "sha256": "11af057297e62f00545718365af08d7d9d63546ae2166756f9f14c190d2a199c"
+    }
+  },
+  "mix": {
+    "genome.fna.gff": {
+      "upstream_only": 21,
+      "eviannpy_only": 21,
+      "sha256": "065313ad62f460227e2f67b7625fcf4a5a397747e1e786a9181905db39bbe6b5"
+    },
+    "genome.fna.k.gff": {
+      "upstream_only": 21,
+      "eviannpy_only": 21,
+      "sha256": "c34eba1760ddfe9c9f31e7bec52d35ad069c756b96d8168143948429aee5ce92"
+    },
+    "genome.fna.k.std.gff": {
+      "upstream_only": 21,
+      "eviannpy_only": 21,
+      "sha256": "a2aec0eed835b399051b6ef1fb011b147e7c7e3146b7aaff3f44b00e82de985d"
+    },
+    "genome.fna.proteins.fasta": {
+      "upstream_only": 7,
+      "eviannpy_only": 7,
+      "sha256": "67c77fa77b62c0631a2bac332dc45d994582ab98ffadae82a4fbf821dc0e3250"
+    },
+    "genome.fna.pseudo_label.gff": {
+      "upstream_only": 21,
+      "eviannpy_only": 21,
+      "sha256": "086ebe977c8eeed1d41eaf42def3fd3f0fe83b9b75c84930a830084022d1e36d"
+    },
+    "genome.fna.transcripts.fasta": {
+      "upstream_only": 4,
+      "eviannpy_only": 4,
+      "sha256": "51fabc750c19cd5b92806a3edb287a8ee88c774089edf0eaa057b8e49597c309"
+    }
+  },
+  "functional-options": {
+    "genome.fna.functional_note.proteins.fasta": {
+      "upstream_only": 13,
+      "eviannpy_only": 13,
+      "sha256": "e50ccf7227711d79e4cd023efe971000b42087455aa6b06967ad7cfe45d48164"
+    },
+    "genome.fna.functional_note.pseudo_label.extra.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 39,
+      "sha256": "7acf82481ba230e76be25c956e79ef95be45590ba23038891f8f9edd11595db2"
+    },
+    "genome.fna.functional_note.pseudo_label.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 39,
+      "sha256": "7acf82481ba230e76be25c956e79ef95be45590ba23038891f8f9edd11595db2"
+    },
+    "genome.fna.functional_note.transcripts.fasta": {
+      "upstream_only": 6,
+      "eviannpy_only": 6,
+      "sha256": "c4fc1370e930f1f8140570aab15955f890b60eab3685078d1e9c1aaa42e381c3"
+    },
+    "genome.fna.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 39,
+      "sha256": "f61fb920cfd9bc03fc9e96d978660c6026444417f3f472d57c197f3645a3cbfc"
+    },
+    "genome.fna.k.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 39,
+      "sha256": "e6909577a55bf331ac9eeea16222c3d21fa65910d91dc0006dc18cfb90b94ab2"
+    },
+    "genome.fna.k.std.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 39,
+      "sha256": "dc83e2288568a818bd042da3725bfa933ccab9d055641ee3cce52b2036ad61ac"
+    },
+    "genome.fna.proteins.fasta": {
+      "upstream_only": 13,
+      "eviannpy_only": 13,
+      "sha256": "e50ccf7227711d79e4cd023efe971000b42087455aa6b06967ad7cfe45d48164"
+    },
+    "genome.fna.pseudo_label.gff": {
+      "upstream_only": 39,
+      "eviannpy_only": 39,
+      "sha256": "7acf82481ba230e76be25c956e79ef95be45590ba23038891f8f9edd11595db2"
+    },
+    "genome.fna.snap.combined.gtf": {
+      "upstream_only": 62,
+      "eviannpy_only": 66,
+      "sha256": "73a0365422e8456eda4ad1f652059aa424509ec2e56a34d0a9df27593bbd811c"
+    },
+    "genome.fna.snap.filtered.gff": {
+      "upstream_only": 24,
+      "eviannpy_only": 33,
+      "sha256": "b41e4f129ab2c9525d3bcc7399339e773a171ffe1e4aaccaa62eb849c3ad2bc1"
+    },
+    "genome.fna.spliceFiltered.nomatch.gtf": {
+      "upstream_only": 2,
+      "eviannpy_only": 0,
+      "sha256": "daaf5190dc1db22b5af82936d254ec2c097c5ba6c5d623964eab163e57e77c96"
+    },
+    "genome.fna.transcripts.fasta": {
+      "upstream_only": 6,
+      "eviannpy_only": 6,
+      "sha256": "c4fc1370e930f1f8140570aab15955f890b60eab3685078d1e9c1aaa42e381c3"
     }
   }
 }
