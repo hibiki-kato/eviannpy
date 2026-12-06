@@ -67,13 +67,27 @@ upstream's exit status and diagnostic when its Swiss-Prot fallback is unavailabl
 
 ## D. melanogaster checkpoint validation
 
-The base arm matches the pinned upstream annotation after resolving SNAP
-evidence IDs. With external CDSs, the candidate adapter inherited from
-milestone 2 changes 493 upstream CDS models and adds 294. The differences
-contain 21 and 200 exact RefSeq matches respectively. Transcript F1 rises
-from 53.2 to 53.9, CDS F1 from 70.1 to 71.1, and gene F1 stays at 83.7.
-See the case report for sensitivity, precision, and the remaining #6 and
-#7 counts before the native integration.
+With external CDSs, the completed Python integration at `4f83774` raises
+transcript F1 from 53.2 to 54.1, CDS F1 from 70.1 to 71.4, and gene F1
+from 83.7 to 83.9 against RefSeq GCF_000001215.4. **Better.** The D. melanogaster
+audit finds zero #6 drops where the pinned run had 549. It finds 21 #7
+protein-only models, six exact against RefSeq, where the pin had 654.
+Both arms were run from the same checkpoint with eight threads.
+
+## D. melanogaster base
+
+This comparison uses the same checkpoint and RefSeq release, with protein
+evidence and no external CDSs. It compares transcript exon chains, CDS
+chains, locus membership, and evidence attributes. SNAP evidence IDs in
+the final annotation resolve to their strand and CDS coordinates. Counts
+of differing records are upstream-only / eviannpy-only.
+
+| Stage and cause | Size | RefSeq judgment | Example |
+| --- | --- | --- | --- |
+| Splice filtering through final match selection. Independent window validation changes the negative splice model. | The cutoff stays at −2.13424. Both runs retain the same 43,830 splice-filtered and 24,735 abundance-filtered transcripts, and the final class-filtered matches agree. | **Neutral.** The filtering retains the same transcript chains. | The additional donor window at `NT_033779.5:6846873(+)` contributes to the background weights. |
+| ORF repair and final combine before SNAP. The Python codon and coordinate checks place three upstream broken transcripts in the good set. TransDecoder also receives the remaining sequences in transcript order instead of Perl hash order. | Good/broken sequences change from 31,366/6,203 to 31,369/6,200. The fixed-CDS table differs at 97/121 rows. The pre-SNAP coding annotation differs at 32/35 CDS records, with 8/8 exact RefSeq. | **Unclear.** Individual endpoints change with the same number of exact RefSeq CDS records among the differences. | The upstream repair for `MSTRG_00025926:1:8.316253` uses transcript offsets 216–2052. In the Python run it has no such repair entry, and the final CDS includes an additional exon at `NT_033778.4:22223325–22223464(-)`, matching RefSeq. |
+| SNAP training, filtering, and recombine. The pre-SNAP coding changes alter the training features. The 21,461 transcripts offered to SNAP have the same annotation content. | Training differs at 64/59 feature records. SNAP predictions differ at 1,902/2,143 transcript chains before filtering and 222/305 CDS records after. The recombined coding GFF differs at 68/128 CDS records. | **Better at the SNAP boundary.** Exact RefSeq CDS counts among filtered differences rise from 34 to 114, and from 35 to 84 after recombine. | A newly retained SNAP match to `MSTRG_00006102:1:0.849294` gives the exact RefSeq CDS chain `2345534–2348877, 2348945–2349247, 2349342–2349399` on `NC_004354.4(-)`. |
+| Final locus grouping and pseudogene-labeled output reflect the altered coding models. Both runs remove the same 68 CDS chains during pseudogene labeling. | 125/128 locus, 70/130 transcript, and 70/130 CDS records differ. Overall totals shift from 12,781 to 12,784 loci, 27,142 to 27,202 transcripts, and 26,763 to 26,823 CDS records. | **Mixed.** Among the differing records, exact RefSeq matches are 1/0 loci, 1/0 transcript exon chains, and 37/86 CDS chains. Transcript and CDS F1 stay at 53.7 and 70.5, gene F1 rises from 82.9 to 83.0, and coding-gene F1 stays at 85.7. | The minus-strand CDS on `NC_004354.4` expands from `8161657–8162532` to the exact RefSeq span `8161657–8162628`. |
 
 ## Native coding integration
 
