@@ -11,7 +11,11 @@ requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 
-[tool.setuptools]
+[project.scripts]
+eviannpy = "eviannpy.cli:main"
+
+[tool.setuptools.package-data]
+eviannpy = ["_upstream/*.pl", "_upstream/my_maker_functional_*"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["eviannpy*"]

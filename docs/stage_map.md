@@ -1,7 +1,7 @@
 # Stage map for EviAnn f39cb9b
 
 Line numbers refer to the [pinned driver](../upstream/eviann/src/eviann.sh).
-Module names are planned entry points. `G` is the genome FASTA basename,
+Module names are relative to `src/eviannpy/`. `G` is the genome FASTA basename,
 including its extension, and `P` is the input protein FASTA basename. The
 table lists persistent outputs and the intermediate files consumed by later
 stages. Upstream removes many intermediates unless `--debug` is enabled.

@@ -10,7 +10,12 @@ dedicated environment. The ten tool package versions in
 git submodule update --init
 conda create --file environment.yml --strict-channel-priority --yes
 conda activate eviannpy
+python -m pip install -e .
 ```
+
+The package source lives in `src/eviannpy/`. Run `python -m pytest` from
+the repository root after installation. The test suite imports the installed
+package, including when a built wheel is installed for CI.
 
 ## TransDecoder and ufasta
 

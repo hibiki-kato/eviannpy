@@ -1,0 +1,177 @@
+import argparse
+from functools import partial
+from pathlib import Path
+import json
+import math
+import sys
+
+from . import UPSTREAM_PIN, __version__
+from .driver import Driver, Stage, load_checkpoint, lock_workdir, nonempty
+from .stages import ab_initio, finalize, merge
+from .stages.common import Inputs
+from .tools import Tools
+
+
+def parser() -> argparse.ArgumentParser:
+    result = argparse.ArgumentParser(description="Build an EviAnn annotation from a verified front-half checkpoint.")
+    result.add_argument("-g", "--genome", type=Path, required=True)
+    result.add_argument("-p", "--proteins", type=Path, required=True)
+    result.add_argument("-r", "--rnaseq", type=Path)
+    result.add_argument("-e", "--est", type=Path)
+    result.add_argument("-c", "--cds", type=Path)
+    result.add_argument("-t", "--threads", type=int, default=8)
+    result.add_argument("-m", "--max-intron", type=int, default=1)
+    result.add_argument("-d", "--ploidy", type=int, default=2)
+    result.add_argument("-s", "--swissprot", type=Path)
+    result.add_argument("-f", "--functional", action="store_true")
+    result.add_argument("--partial", action="store_true")
+    result.add_argument("--lncrnamintpm", type=float, default=0.0)
+    result.add_argument("--min_prot", type=int, default=75)
+    result.add_argument("--mito_contigs", type=Path)
+    result.add_argument("--extra", type=Path)
+    result.add_argument("--debug", action="store_true")
+    result.add_argument("--verbose", action="store_true")
+    result.add_argument("--tool-dir", type=Path)
+    result.add_argument("--checkpoint", type=Path, required=True, help="Front-half evidence directory with manifest.json")
+    result.add_argument("--workdir", type=Path, default=Path.cwd(), help="Directory for annotation and resume markers")
+    result.add_argument("--version", action="version", version=f"eviannpy {__version__} (upstream {UPSTREAM_PIN[:7]})")
+    return result
+
+
+def _max_intron(tools: Tools, genome: Path, requested: int, ploidy: int) -> int:
+    if requested > 1:
+        return requested
+    _, size = tools.run("ufasta", "n50", "-S", stdin=genome).decode().split()
+    return max(100_000, int(math.sqrt(int(size) / 1000 / (ploidy if ploidy > 0 else 2) * 2) * 1000))
+
+
+def _outputs(config: Inputs, suffixes: str) -> dict[str, str]:
+    return {config.file(suffix).name: config.file(suffix).name for suffix in suffixes.split()}
+
+
+def _stage(driver: Driver, name: str, action, inputs: dict[str, Path],
+           outputs: dict[str, str], nonempty_outputs=()) -> None:
+    driver.run(Stage(name, action, inputs, outputs, frozenset(nonempty_outputs)))
+
+
+def _annotate(args: argparse.Namespace, genome: Path, proteins: Path, checkpoint: dict[str, Path]) -> None:
+    root = args.workdir
+    tools = Tools(root / "eviannpy.log", args.tool_dir, args.verbose)
+    tools.env.setdefault("PERL_HASH_SEED", "0")
+    tools.env.setdefault("PERL_PERTURB_KEYS", "0")
+    scratch = root / ".eviannpy"
+    scratch.mkdir(exist_ok=True)
+    tools.env["TMPDIR"] = str(scratch)
+    names = {"perl", "gffread", "gffcompare", "ufasta", "blastp", "makeblastdb",
+             "TransDecoder.LongOrfs", "TransDecoder.Predict", "trmap"}
+    if args.cds is None:
+        names |= {"snap", "fathom", "forge", "gff3_to_zff.pl", "hmm-assembler.pl"}
+    versions = tools.preflight(names)
+    options = {
+        "threads": args.threads, "max_intron": _max_intron(tools, genome, args.max_intron, args.ploidy),
+        "min_prot": args.min_prot, "lnc_min_tpm": args.lncrnamintpm,
+        "partial": args.partial, "tools": versions,
+        "perl_hash_seed": tools.env["PERL_HASH_SEED"],
+        "perl_perturb_keys": tools.env["PERL_PERTURB_KEYS"],
+    }
+    with tools.log.open("a") as log:
+        print(json.dumps({"argv": sys.argv, "options": options, "checkpoint": str(args.checkpoint)}), file=log)
+    driver = Driver(root, options)
+    config = Inputs(Path(genome.name), Path(proteins.name), args.threads, options["max_intron"],
+                    args.min_prot, args.lncrnamintpm, args.partial, Path("mito-contigs.txt"),
+                    Path("input-external.gff3") if args.cds else None)
+    common = {genome.name: genome}
+    if args.mito_contigs:
+        common[str(config.mito)] = args.mito_contigs.resolve()
+    else:
+        mito = scratch / "empty-mito-contigs.txt"
+        mito.touch()
+        common[str(config.mito)] = mito
+    merged_inputs = checkpoint | common | {proteins.name: proteins}
+    if config.external:
+        merged_inputs[str(config.external)] = args.cds.resolve()
+    essentials = _outputs(config, "k.gff u.gff palign.fixed.gff palign.all.gff spliceFiltered.gtf "
+                         "all.combined.gtf protref.all.annotated.class.gff coding.pwm fixed_cds.txt")
+    merge_outputs = essentials.copy()
+    if config.external is None:
+        for suffix in ("k.gff", "u.gff"):
+            name = config.file(suffix).name
+            merge_outputs[name] = f".eviannpy/merge-{name}"
+    if args.debug:
+        merge_outputs |= _outputs(
+            config, "gtf protref.annotated.gtf num_introns.txt neg.pwm transcript_splice_scores.txt "
+            "WAM_THRESHOLD.txt protref.spliceFiltered.annotated.gtf abundanceFiltered.spliceFiltered.gtf "
+            "best_unused_proteins.gff u.cds.gff j_proteins.gtf protref.all.annotated.gtf broken_ref.faa "
+            "good_cds.fa broken_cds.fa broken_cds.blastp",
+        )
+        if config.external:
+            merge_outputs |= _outputs(config, "protref.all.selected.gtf")
+            merge_outputs["cds-candidates.trmap"] = "cds-candidates.trmap"
+    _stage(driver, "merge", partial(merge.run, config, tools), merged_inputs, merge_outputs,
+           _outputs(config, "k.gff spliceFiltered.gtf palign.all.gff"))
+
+    if config.external is None:
+        snap_inputs = common | {proteins.name: proteins} | {
+            name: root / merge_outputs[name] for name in essentials
+        }
+        snap_outputs = _outputs(config, "k.gff u.gff")
+        if args.debug:
+            snap_outputs |= _outputs(config, "snap.combined.gtf snap.filtered.gff spliceFiltered.nomatch.gtf")
+        _stage(driver, "ab_initio", partial(ab_initio.run, config, tools), snap_inputs, snap_outputs)
+
+    def published(suffixes: str) -> dict[str, Path]:
+        return {name: root / name for name in _outputs(config, suffixes)}
+
+    locus_outputs = _outputs(config, "gff k.std.gff locus_transcripts" if args.debug else "gff")
+    _stage(driver, "loci", partial(finalize.loci, config, tools), published("k.gff u.gff"), locus_outputs,
+           _outputs(config, "gff"))
+    pseudo_outputs = _outputs(config, "pseudo_label.gff")
+    _stage(driver, "pseudo_detect", partial(finalize.pseudogenes, config, tools), common | published("gff"),
+           pseudo_outputs, pseudo_outputs)
+    fasta_outputs = _outputs(config, "proteins.fasta transcripts.fasta")
+    _stage(driver, "build", partial(finalize.build, config, tools), common | published("pseudo_label.gff"),
+           fasta_outputs)
+
+    annotation_prefix = "pseudo_label"
+    if args.functional:
+        swissprot = args.swissprot or root / "uniprot_sprot.fasta"
+        if not nonempty(swissprot):
+            raise ValueError("Functional annotation requires a Swiss-Prot FASTA via -s")
+        annotation_prefix = "functional_note.pseudo_label"
+        functional_outputs = _outputs(config, "functional_note.pseudo_label.gff functional_note.proteins.fasta "
+                                      "functional_note.transcripts.fasta")
+        _stage(driver, "functional", partial(finalize.functional, config, tools, swissprot.resolve()),
+               published("proteins.fasta transcripts.fasta pseudo_label.gff") | {"swissprot.fasta": swissprot.resolve()},
+               functional_outputs, _outputs(config, "functional_note.pseudo_label.gff"))
+    if args.extra:
+        extra_outputs = _outputs(config, annotation_prefix + ".extra.gff")
+        _stage(driver, "add_external", partial(finalize.add_external, config, tools, Path("extra.gff"), args.functional),
+               published(annotation_prefix + ".gff") | {"extra.gff": args.extra.resolve()},
+               extra_outputs, extra_outputs)
+
+
+def main(argv: list[str] | None = None) -> int:
+    cli = parser()
+    args = cli.parse_args(argv)
+    if args.threads < 1 or args.min_prot < 1:
+        cli.error("thread count and minimum protein length must be positive")
+    args.workdir = args.workdir.resolve()
+    args.checkpoint = args.checkpoint.resolve()
+    if args.workdir.is_relative_to(args.checkpoint):
+        cli.error("the work directory must be separate from the shared evidence checkpoint")
+    if args.tool_dir:
+        args.tool_dir = args.tool_dir.resolve()
+    try:
+        for source in (args.genome, args.proteins, args.rnaseq, args.est, args.cds,
+                       args.mito_contigs, args.swissprot, args.extra):
+            if source and not nonempty(source):
+                raise ValueError(f"Input file is empty or missing: {source}")
+        genome = args.genome.resolve()
+        proteins = args.proteins.resolve()
+        checkpoint = load_checkpoint(args.checkpoint, genome, proteins)
+        with lock_workdir(args.workdir):
+            _annotate(args, genome, proteins, checkpoint)
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        print(f"eviannpy: {error}", file=sys.stderr)
+        return 1
+    return 0
