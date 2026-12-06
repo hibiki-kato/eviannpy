@@ -32,6 +32,11 @@ Provision the patched TransDecoder and compiled `ufasta` using
 the [toolchain setup](docs/toolchain.md). The draft Conda recipe is in
 [`packaging/`](packaging/). The Python runtime dependency is NumPy.
 
+## Tutorial
+
+The [tutorial](example/tutorial.md) runs every input type and option on
+the bundled *S. pombe* data, about a minute per run.
+
 ## Annotate from reads
 
 ```sh
