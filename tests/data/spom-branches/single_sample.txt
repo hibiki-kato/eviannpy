@@ -1,0 +1,1 @@
+../spom-small/DRR099430_1.fastq.gz ../spom-small/DRR099430_2.fastq.gz fastq

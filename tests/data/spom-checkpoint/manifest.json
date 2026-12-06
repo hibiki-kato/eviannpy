@@ -1,0 +1,23 @@
+{
+  "species": "Spom",
+  "sha256": {
+    "transcripts_assemble.success": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "transcripts_merge.success": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "protein2genome.deduplicate.success": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "protein2genome.align.success": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "genome.fna.merged.gtf": "d58ad0033db47bb7c8a29aae4271b141ae59f460b6049f78901e3d946a3ef87e",
+    "genome.fna.junc.bed": "2454e6ee6491704b19c88de2cb08e20f1841f4b419eaf48bf4b65c62e6feb108",
+    "soct.faa.uniq": "a07ca36de3e59b1a8f2768b637f4ba5f0d3035489d7fa2e00d909daff43578a2",
+    "genome.fna.soct.faa.uniq.palign.gff": "068b9efb87e6906974d94ff53ee58a2d39fd5ecf74d18068cf04763e797db248",
+    "tissue1.bam.sorted.bam.gtf": "7212368e738bd47c2ca1a1a4a663a549d3f236b18ea71005694676bd15764b2d",
+    "tissue2.bam.sorted.bam.gtf": "0fafea6de4ff51bbf012f6227e18e2c59dbffa8b702a4a4beebd8d130693edbc",
+    "tissue3.bam.sorted.bam.gtf": "499f5710d345d19bff6985bebc1604d6302e1b22e73764c75267285beeabb4fe",
+    "tissue4.bam.sorted.bam.gtf": "b31e0437679236061b501eab12ab6dccf6cd76b2f250f24ce5ada2a709503da3",
+    "tissue5.bam.sorted.bam.gtf": "560139f83e3ddbd6877a55b48a0475665e47900f99e83d7eb28e96b6483471aa"
+  },
+  "input_sha256": {
+    "genome.fna": "fc3a90996a09d653880aea616e235c878a3224eb678f9d5f099b9d4821b29762",
+    "soct.faa": "4e2cf436b97e43ec1d816ca17cbb447a58f17d31cd4591e543c45208ca440696"
+  },
+  "external_cds_sha256": "0d32ea7c274ffc16ef73ef47cbb7986697e5f6f3cd32aab18bf9ee823ad70c39"
+}

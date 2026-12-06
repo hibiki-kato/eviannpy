@@ -1,0 +1,37 @@
+{
+  "related_transcripts": 1069,
+  "simulated_source_transcripts": 379,
+  "simulated_reads": 2161,
+  "simulated_copies_per_transcript": {
+    "12": 162,
+    "1": 217
+  },
+  "swissprot_proteins": 96,
+  "bytes": {
+    "extra_features.gff3": 190,
+    "isoseq.txt": 103,
+    "long_reads.fastq.gz": 253384,
+    "mito_contigs.txt": 12,
+    "mix.txt": 94,
+    "related_transcripts.fasta.gz": 653746,
+    "single_sample.txt": 76,
+    "swissprot_subset.fasta.gz": 35340
+  },
+  "sha256": {
+    "extra_features.gff3": "4c34c108f114ad14dff3b48b27a5524012d1f1dcf91a8c8f947df48b99842f56",
+    "isoseq.txt": "9f0cebac6af262b2bef6ff481a172a6540ba0f69c2d031a8a3d962f41b93d006",
+    "long_reads.fastq.gz": "1eec106081bd7e41c330e8bd0156966a8009362c433d3c1d1d0c09cdb3b06192",
+    "mito_contigs.txt": "cf48339b8cfdcc6aeec0545370b00e1585d782746e382783425304befee3c637",
+    "mix.txt": "c470a3ac74566b8ea5fb5b058404f40948f96033140a83d259e7929e3215bff6",
+    "related_transcripts.fasta.gz": "1b9fa51c1746ded256d3d49349200ec602b0a96d7d0d900dcb01ae5e0291dbf3",
+    "single_sample.txt": "86dc577ceb8fbb45bcd37f2d962865dfc77d3f200ee88bc2fbf15d323344b6bc",
+    "swissprot_subset.fasta.gz": "999b07d027c492c13d04ef276f718ef6fabd5a3ab42b3b2b60905e9d1f490de8"
+  },
+  "source_sha256": {
+    "data/reference/Soct/genome.fna": "2f9aa9bf94417f2d2b5ded8962a6c893fbc3d2281a7b88c47980b537d08b2b28",
+    "data/reference/Soct/annotation.gff3": "d415eb686b4837b268aa1aaf8b2a9ff40dcd7d4515d0b37ff9da33fdd15d90db",
+    "data/raw/Spom/ref/genome.fna": "fc3a90996a09d653880aea616e235c878a3224eb678f9d5f099b9d4821b29762",
+    "data/raw/Spom/ref/annotation.gff3": "97ef0f5f89be5ac1bd117b0cf65abcadaf142b51f8c49be23515633157f5851c",
+    "data/raw/uniprot/files/uniprot_sprot.fasta.gz": "a9c3496aa727e61d25d9e1291c9ba28d2c2ad19c0e26569dc083d53ec4169536"
+  }
+}
