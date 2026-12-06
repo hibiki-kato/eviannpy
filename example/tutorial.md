@@ -141,6 +141,9 @@ eviannpy --workdir $RUNS/options -g $DATA/genome.fna -p $DATA/soct.faa -r $DATA/
   --partial --lncrnamintpm 40 --mito_contigs $DATA/mito_contigs.txt
 ```
 
+The command uses the first six options below; the rest are listed for
+reference.
+
 | Option | Effect |
 | --- | --- |
 | `-f` | Align the predicted proteins to Swiss-Prot (BLASTP) and add `Note=Similar to act1: Actin (Schizosaccharomyces pombe ...)` or `Note=function unknown` to each mRNA and FASTA header. Outputs get a `functional_note.` prefix. |

@@ -55,7 +55,11 @@ subgraph PA["<span style='font-size:26px;font-weight:bold'>protein2genome: prote
   P --> DP{"Proteins given?"}
   DP -->|yes| PD["Drop identical protein sequences"]
   DP -->|no| DC{"External CDSs given?"}
-  DC -->|no| ERR["Stop: no coding evidence"]
+  DC -->|no| DSF{"Swiss-Prot file given (-s)?"}
+  DSF -->|yes| SPU["Use Swiss-Prot as the protein evidence"]
+  DSF -->|no| SPD["Download Swiss-Prot from UniProt<br/>and use it as the protein evidence"]
+  SPD -->|download fails| ERR["Stop: download failed"]
+  SPU & SPD --> PD
   PD --> PM["miniprot to genome<br/>k = 5 (6 if genome over 1 Gb), up to 20 hits"]
 end
 
@@ -181,7 +185,7 @@ PS2 --> OUT["genome.pseudo_label.gff<br/>proteins.fasta, transcripts.fasta"]
 classDef bug fill:#fdd,stroke:#c00,color:#600
 class BUG6,F10 bug
 classDef ask fill:#eef,stroke:#66c
-class DM,DMT,DE,DR,DP,DC,XC,DAB,DF,DSP,DX ask
+class DM,DMT,DE,DR,DP,DC,DSF,XC,DAB,DF,DSP,DX ask
 classDef drop fill:#eee,stroke:#999,color:#555
 class DROP0,DROP1,DROP2,DROP3,XC5,ERR drop
 ```
