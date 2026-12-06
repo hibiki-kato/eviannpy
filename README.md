@@ -16,6 +16,8 @@ Licensed under the [GNU General Public License v3.0](LICENSE).
 
 See the [toolchain setup](docs/toolchain.md) to create the development
 environment and provision the two auxiliary tools.
+See [continuous integration](docs/ci.md) for the pinned comparisons and
+golden refresh procedure.
 
 ## Annotate from reads
 

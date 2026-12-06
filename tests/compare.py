@@ -13,6 +13,7 @@ _ATTRIBUTES = (
     "evidence_protein_id", "evidence_transcript_id", "class", "class_code", "cmp_ref",
     "start_codon", "stop_codon", "evidence", "gene_biotype", "pseudo",
 )
+_REFERENCE_IDS = frozenset({"evidence_protein_id", "evidence_transcript_id", "cmp_ref"})
 
 
 @dataclass(frozen=True)
@@ -34,7 +35,8 @@ class Model:
         return self.location, self.exons, self.cds, self.attributes
 
 
-def load(path: Path) -> dict[str, list[Model]]:
+def load(path: Path, *, intermediate: bool = False,
+         transcript_references: dict[str, tuple] | None = None) -> dict[str, list[Model]]:
     rows = {}
     genes = {}
     parents = {}
@@ -48,11 +50,12 @@ def load(path: Path) -> dict[str, list[Model]]:
             if tid:
                 rows[tid] = row
                 parents[tid] = attrs.get("Parent") or attrs.get("gene_id") or tid
-        elif row.kind in {"exon", "CDS"}:
+        elif row.kind in {"exon", "CDS", "cds"}:
             owner = attrs.get("Parent") or attrs.get("transcript_id") or ""
             for parent in owner.split(","):
                 if parent:
-                    segments[parent][row.kind].append((row.start, row.end))
+                    kind = "exon" if row.kind == "exon" else "CDS"
+                    segments[parent][kind].append((row.start, row.end))
 
     for owner in segments.keys() - rows.keys():
         if owner in genes:
@@ -64,7 +67,7 @@ def load(path: Path) -> dict[str, list[Model]]:
         exons = tuple(sorted(set(segments[tid]["exon"]))) or ((row.start, row.end),)
         cds = tuple(sorted(set(segments[tid]["CDS"])))
         attrs = row.attrs
-        payload = tuple((key, attrs[key]) for key in _ATTRIBUTES if key in attrs)
+        payload = _payload(attrs, intermediate, transcript_references)
         models["transcript"].append(Model("transcript", tid, row.seqid, row.strand, exons, cds, payload))
         members[parents[tid]].append(models["transcript"][-1])
         if cds:
@@ -76,12 +79,19 @@ def load(path: Path) -> dict[str, list[Model]]:
         location = transcripts[0].location
         exons = tuple(sorted({tx.exons for tx in transcripts}))
         cds = tuple(sorted({tx.cds for tx in transcripts if tx.cds}))
-        payload = tuple((key, attrs[key]) for key in _ATTRIBUTES if key in attrs)
+        payload = _payload(attrs, intermediate)
         models["gene"].append(Model("gene", gene, *location, exons, cds, payload))
     for gene in genes.keys() - members.keys():
         row = genes[gene]
         models["gene"].append(Model("gene", gene, row.seqid, row.strand, (((row.start, row.end),),), (), ()))
     return models
+
+
+def _payload(attrs: dict[str, str], intermediate: bool, references: dict[str, tuple] | None = None) -> tuple:
+    return tuple((key, references.get(attrs[key], attrs[key])
+                  if references is not None and key == "evidence_transcript_id" else attrs[key])
+                 for key in _ATTRIBUTES
+                 if key in attrs and not (intermediate and key in _REFERENCE_IDS))
 
 
 def unique(models: list[Model], other: list[Model]) -> list[Model]:
@@ -109,8 +119,8 @@ class RefSeq:
         return (model.location, model.exons) in self.exons
 
 
-def compare(upstream: Path, port: Path, reference: RefSeq | None) -> list[dict]:
-    a, b = load(upstream), load(port)
+def compare(upstream: Path, port: Path, reference: RefSeq | None, *, intermediate: bool = False) -> list[dict]:
+    a, b = load(upstream, intermediate=intermediate), load(port, intermediate=intermediate)
     details = []
     for kind in ("gene", "transcript", "cds"):
         left = unique(a[kind], b[kind])
@@ -131,10 +141,11 @@ def main() -> None:
     parser.add_argument("eviannpy", type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--details", type=Path)
+    parser.add_argument("--intermediate", action="store_true", help="Ignore ID-valued cross-references")
     args = parser.parse_args()
     reference = RefSeq(load(args.reference)) if args.reference else None
     print(f"{args.upstream.name} vs {args.eviannpy.name} (upstream / eviannpy)")
-    details = compare(args.upstream, args.eviannpy, reference)
+    details = compare(args.upstream, args.eviannpy, reference, intermediate=args.intermediate)
     if args.details:
         args.details.write_text(json.dumps(details, indent=2) + "\n")
 

@@ -85,3 +85,31 @@ after its Python replacement passes those checks.
 | `my_maker_functional_gff` | 7 · Distribution | Apply Swiss-Prot notes to GFF models. Compare annotations on a fixed protein and hit fixture. |
 | `my_maker_functional_fasta` | 7 · Distribution | Apply the same functional notes to FASTA headers. Compare IDs, note text, and sequence bytes. |
 | `add_features.pl` | 7 · Distribution | Import extra gene models with the existing strand-aware overlap rule. Compare admitted features and final GFF. |
+
+## Upstream file mappings for the watcher
+
+The watcher uses the pinned line ranges above for changes to `src/eviann.sh`.
+These paths map changed helpers and tool sources to the stages that use them.
+
+| Upstream files | Affected stages |
+| --- | --- |
+| `src/fix_splice_junctions.pl` | `transcripts_assemble` |
+| `src/compute_junction_counts.pl` | `transcripts_merge` |
+| `src/ufasta.pl` | `driver`, `transcripts_assemble`, `protein2genome.deduplicate`, `merge`, `pseudo_detect` |
+| `src/convert_miniprot_gff.pl`, `miniprot.tgz` | `protein2genome.align` |
+| `src/extract_utr_transcripts.pl`, `src/detect_readthrough_exons.pl`, `src/remove_readthrough_exons.pl`, `src/filter_by_class_code.pl`, `src/filter_by_local_abundance.pl`, `src/detect_readthroughs.pl`, `src/filter_by_score.pl`, `src/filter_unused_proteins.pl` | `merge` |
+| `src/compute_junction_scores_bed.pl`, `src/score_transcripts_with_hmms.pl` | `merge` |
+| `src/check_cds.pl`, `src/add_cds_to_gff.pl`, `TransDecoder-v*.tar.gz` | `merge` |
+| `src/combine_gene_protein_gff.pl` | `merge`, `ab_initio` |
+| `src/mask_fasta_file.pl`, `snap.tgz` | `ab_initio` |
+| `src/reassign_transcripts.pl` | `loci` |
+| `src/my_maker_functional_gff`, `src/my_maker_functional_fasta` | `functional` |
+| `src/add_features.pl` | `add_external` |
+| `stringtie` | `transcripts_assemble` |
+| `gffcompare` | `transcripts_merge`, `merge`, `ab_initio` |
+| `gffread` | `merge`, `ab_initio`, `loci`, `pseudo_detect`, `build` |
+| `trmap` | `merge`, `ab_initio` |
+| `samtools`, `samtools-*.tgz` | `transcripts_assemble`, `transcripts_merge` |
+| `blastp`, `makeblastdb` | `merge`, `pseudo_detect`, `functional` |
+| `evaluate.sh` | Annotation evaluation |
+| `Makefile.am`, `configure.ac`, `m4/*` | Toolchain and distribution |

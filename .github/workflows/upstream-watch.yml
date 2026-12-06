@@ -1,0 +1,27 @@
+name: Watch upstream EviAnn
+
+on:
+  schedule:
+    - cron: "29 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Report a new upstream main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/upstream_watch.py

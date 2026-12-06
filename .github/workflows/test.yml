@@ -1,0 +1,47 @@
+name: Annotation tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [core, rna, options]
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+          activate-environment: ""
+      - name: Create the tool environment
+        run: conda create --file environment.yml --strict-channel-priority --yes
+      - name: Build tools and install the eviannpy wheel
+        run: |
+          set -euo pipefail
+          conda activate eviannpy
+          bash scripts/setup_aux_tools.sh "$RUNNER_TEMP/eviannpy-tools"
+          python -m pip wheel --no-deps --no-build-isolation --no-cache-dir \
+            --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m pip install --no-deps "$RUNNER_TEMP"/wheels/eviannpy-*.whl
+      - name: Run unit tests and upstream comparisons
+        run: |
+          set -euo pipefail
+          conda activate eviannpy
+          export PATH="$RUNNER_TEMP/eviannpy-tools/bin:$RUNNER_TEMP/eviannpy-tools/transdecoder:$PATH"
+          python -m pytest -q
+          python tests/ci_annotation.py check "$RUNNER_TEMP/annotation-check" --suite "${{ matrix.suite }}"
