@@ -12,3 +12,6 @@ Zimin et al. (2026), *Efficient evidence-based genome annotation with EviAnn*,
 Nature Methods 23, 1521–1527. [Paper](https://doi.org/10.1038/s41592-026-03156-0)
 
 Licensed under the [GNU General Public License v3.0](LICENSE).
+
+See the [toolchain setup](docs/toolchain.md) to create the development
+environment and provision the two auxiliary tools.
