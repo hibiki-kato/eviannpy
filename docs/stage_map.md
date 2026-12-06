@@ -32,6 +32,13 @@ The `build` row names the unmarked FASTA export. External CDS evidence
 `AB_INITIO=0` within that merge execution. `add_external` implements the
 later `--extra` feature import after optional functional annotation.
 
+For modes that run SNAP, merge publishes its coding and noncoding models
+under `.eviannpy/merge-G.k.gff` and `.eviannpy/merge-G.u.gff`. SNAP opens
+them under their usual filenames in its own stage directory and publishes
+the resulting `G.k.gff` and `G.u.gff` at the run root. This preserves the
+files whose checksums are stored in `merge.success`. With protein evidence
+and external CDS, merge skips SNAP and publishes directly at the run root.
+
 ## Old port inventory
 
 The reference checkout is `hibiki-kato/eviann-nf-py` at `a32278f`.
