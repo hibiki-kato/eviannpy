@@ -71,6 +71,17 @@ jobs:
           python scripts/check_no_perl.py
           python -m pytest -q
           python tests/ci_annotation.py run "$RUNNER_TEMP/annotation-check" --suite "$SUITE" --base "$BASE_REVISION"
+      - name: Keep run logs of a failed suite
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: annotation-logs-${{ matrix.suite }}
+          path: |
+            ${{ runner.temp }}/annotation-check/*/run.log
+            ${{ runner.temp }}/annotation-check/*/eviannpy.log
+            ${{ runner.temp }}/annotation-check/*/command.txt
+          if-no-files-found: ignore
+          retention-days: 14
 
   result:
     name: Annotation result

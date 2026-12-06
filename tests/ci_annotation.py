@@ -272,6 +272,10 @@ def _run(root: Path, scenario: Scenario, fixtures: Fixtures, threads: int) -> di
     else:
         if result.returncode:
             print("\n".join(log.read_text().splitlines()[-60:]))
+            tool_log = work / "eviannpy.log"
+            if tool_log.exists():
+                print(f"--- last lines of {tool_log} ---")
+                print("\n".join(tool_log.read_text(errors="replace").splitlines()[-60:]))
             raise RuntimeError(f"{scenario.name}: annotation exited {result.returncode}. See {log}")
         suffix = "functional_note.pseudo_label.extra.gff" if scenario.functional else "pseudo_label.gff"
         annotation = work / f"{fixtures.genome.name}.{suffix}"
