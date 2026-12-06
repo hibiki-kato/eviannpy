@@ -1,0 +1,58 @@
+{
+  "selection": "Pairs numbered 64, 192, 320, and so on in each library",
+  "libraries": [
+    {
+      "mates": [
+        "DRR099430_1.fastq.gz",
+        "DRR099430_2.fastq.gz"
+      ],
+      "input_pairs": 3801009,
+      "sampled_pairs": 29695
+    },
+    {
+      "mates": [
+        "DRR099431_1.fastq.gz",
+        "DRR099431_2.fastq.gz"
+      ],
+      "input_pairs": 3022543,
+      "sampled_pairs": 23614
+    },
+    {
+      "mates": [
+        "DRR099432_1.fastq.gz",
+        "DRR099432_2.fastq.gz"
+      ],
+      "input_pairs": 3382002,
+      "sampled_pairs": 26422
+    },
+    {
+      "mates": [
+        "DRR099439_1.fastq.gz",
+        "DRR099439_2.fastq.gz"
+      ],
+      "input_pairs": 2827724,
+      "sampled_pairs": 22092
+    },
+    {
+      "mates": [
+        "DRR099440_1.fastq.gz",
+        "DRR099440_2.fastq.gz"
+      ],
+      "input_pairs": 2800347,
+      "sampled_pairs": 21878
+    }
+  ],
+  "total_fastq_bytes": 13578800,
+  "sha256": {
+    "DRR099430_1.fastq.gz": "9c676779f61ef8141b2ff2b1c433796f2292d9e69ac912854abe536b09ff690c",
+    "DRR099430_2.fastq.gz": "d732f547e82f5fe0ba8dc338c6fe212b9efa9afc68488143332fff9adeb7f672",
+    "DRR099431_1.fastq.gz": "2d82906944a57b45671d66c6a7b0d37f800eec6cf2b51b975711e3ffe8f5bc80",
+    "DRR099431_2.fastq.gz": "8d8ef6dfbe0853a3efa8fc5cd136030885904436e54e7c328939ba1beedb6256",
+    "DRR099432_1.fastq.gz": "bce4a704612e4c9e481ed5f6dba84d9edf897ef973020114a9665f9dabc20fdb",
+    "DRR099432_2.fastq.gz": "bb3f67da9425362d91bc7301ff5f2dee630091beeb5e01542ce799bce069fa49",
+    "DRR099439_1.fastq.gz": "93d6e16fb9f676add59b2f770c79a0b60b3ead4eef4ba9316455ee63cbded7c5",
+    "DRR099439_2.fastq.gz": "0d9a8d60449126bf60c6f48af8a0a89724d6eb06ba1be77ebdde7d1f9d616b3b",
+    "DRR099440_1.fastq.gz": "efd16043c4402882cf807a2fa3d7d506373ea6b4d74c46d015be0a03dc266295",
+    "DRR099440_2.fastq.gz": "ef8153ea2d95444bf6d4a0171d2e741d40737d9b302f76692d47728bc5a3861e"
+  }
+}

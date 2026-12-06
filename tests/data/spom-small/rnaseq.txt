@@ -1,0 +1,5 @@
+DRR099430_1.fastq.gz DRR099430_2.fastq.gz fastq
+DRR099431_1.fastq.gz DRR099431_2.fastq.gz fastq
+DRR099432_1.fastq.gz DRR099432_2.fastq.gz fastq
+DRR099439_1.fastq.gz DRR099439_2.fastq.gz fastq
+DRR099440_1.fastq.gz DRR099440_2.fastq.gz fastq
