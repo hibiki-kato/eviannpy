@@ -1,4 +1,3 @@
-from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 
@@ -20,11 +19,21 @@ def _junctions(chain: tuple[Interval, ...]) -> set[tuple[int, int]]:
 def read_candidates(path: Path) -> dict[str, Transcript]:
     transcripts = {}
     tid = None
+
+    def save_group():
+        previous = transcripts.get(tid)
+        if previous is None:
+            transcripts[tid] = Transcript(tid, seqid, strand, "", exons, None, tuple(candidates))
+        else:
+            pool = {candidate.reference_id: candidate for candidate in candidates}
+            pool.update((candidate.reference_id, candidate) for candidate in previous.candidates)
+            transcripts[tid] = replace(previous, candidates=tuple(pool.values()))
+
     with path.open() as matches:
         for line in matches:
             if line.startswith(">"):
                 if tid is not None:
-                    transcripts[tid] = Transcript(tid, seqid, strand, "", exons, None, tuple(candidates))
+                    save_group()
                 tid, location, strand, blocks = line[1:].split()
                 seqid = location.rsplit(":", 1)[0]
                 exons = _chain(blocks)
@@ -36,10 +45,12 @@ def read_candidates(path: Path) -> dict[str, Transcript]:
             origin = "external" if reference.endswith("_EXTERNAL") else "protein"
             if reference.startswith("XLOC_"):
                 origin = "transcript"
+            elif "-snap." in reference:
+                origin = "abinitio"
             overlap = max(0, min(exons[-1].end, int(end)) - max(exons[0].start, int(start)) + 1)
             candidates.append(CdsCandidate(reference, origin, code, chain, len(junctions & _junctions(chain)), overlap))
     if tid is not None:
-        transcripts[tid] = Transcript(tid, seqid, strand, "", exons, None, tuple(candidates))
+        save_group()
     return transcripts
 
 
@@ -53,24 +64,45 @@ def select_candidates(
     pool = {candidate.reference_id: candidate for candidate in transcript.candidates}
     fallback, fallback_code = with_proteins
     if code not in {"=", "k"}:
-        return with_proteins, frozenset()
+        eligible = [candidate for candidate in transcript.candidates
+                    if candidate.origin == "external" and candidate.class_code in {"=", "k"}]
+        if not eligible:
+            if fallback and fallback_code in _CODING_CLASSES:
+                return with_proteins, frozenset()
+            eligible = [candidate for candidate in transcript.candidates
+                        if candidate.origin != "external" and candidate.class_code in _CODING_CLASSES]
+            if not eligible:
+                return with_proteins, frozenset()
+            class_order = "=kjmn"
+            best = min(eligible, key=lambda candidate: (class_order.index(candidate.class_code),
+                                                        -candidate.shared_junctions, -candidate.overlap,
+                                                        candidate.reference_id))
+            return (best.reference_id, best.class_code), frozenset()
+        best = min(eligible, key=lambda candidate: (candidate.class_code != "=", -candidate.shared_junctions,
+                                                    -candidate.overlap, candidate.reference_id))
+        primary = best.reference_id, best.class_code
 
+    external = pool.get(primary[0])
     support = pool.get(fallback)
-    if support is None or support.origin != "protein" or fallback_code not in _CODING_CLASSES:
-        return primary, frozenset()
+    chains = {external.chain} if external is not None else set()
+    if support is not None and support.origin == "protein" and fallback_code in _CODING_CLASSES:
+        chains.add(support.chain)
     used = {
         candidate.reference_id for candidate in transcript.candidates
         if candidate.origin == "protein"
         and candidate.class_code in _CODING_CLASSES
-        and candidate.chain == support.chain
+        and candidate.chain in chains
     }
-    return primary, frozenset(used | {support.reference_id})
+    if fallback and not fallback.startswith("XLOC_") and fallback_code in _CODING_CLASSES:
+        if support is None or support.origin == "protein":
+            used.add(fallback)
+    return primary, frozenset(used)
 
 
 def apply_candidates(
     annotated: Path, nonexternal: Path, matches: Path, names: dict[str, str],
     output: Path,
-) -> dict[str, frozenset[str]]:
+) -> tuple[dict[str, Transcript], dict[str, frozenset[str]]]:
     transcripts = read_candidates(matches)
     fallback = {
         attrs["transcript_id"]: (attrs.get("cmp_ref"), attrs["class_code"])
@@ -103,38 +135,4 @@ def apply_candidates(
             yield replace(row, annotation=" ".join(f'{key} "{value}";' for key, value in attrs.items()))
 
     write_lines(output, selected_rows())
-    return supporting
-
-
-def suppress_used_proteins(path: Path, supporting: dict[str, frozenset[str]]) -> int:
-    """Use only the support of transcripts the coding kernel actually emitted."""
-    rows = list(read_features(path))
-    used = set()
-    for row in rows:
-        if row.kind == "mRNA" and row.attrs.get("evidence") == "complete":
-            used.update(supporting.get(row.attrs.get("evidence_transcript_id"), ()))
-    removed = {
-        row.attrs["ID"] for row in rows if row.kind == "mRNA"
-        and row.attrs.get("evidence") == "protein_only"
-        and row.attrs.get("evidence_transcript_id") in used
-    }
-    if not removed:
-        return 0
-    kept_by_gene = defaultdict(list)
-    for row in rows:
-        if row.kind == "mRNA" and row.attrs["ID"] not in removed:
-            kept_by_gene[row.attrs["Parent"]].append(row)
-
-    def kept_rows():
-        for row in rows:
-            a = row.attrs
-            if row.kind == "gene":
-                retained = kept_by_gene[a["ID"]]
-                if retained:
-                    yield replace(row, start=min(tx.start for tx in retained), end=max(tx.end for tx in retained))
-            elif a.get("ID") not in removed and a.get("Parent") not in removed:
-                yield row
-
-    headers = [line.rstrip("\r\n") for line in path.read_text().splitlines() if line.startswith("#")]
-    write_lines(path, (*headers, *kept_rows()))
-    return len(removed)
+    return transcripts, supporting

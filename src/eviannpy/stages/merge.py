@@ -2,7 +2,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from ..driver import nonempty
-from ..integrate.candidates import apply_candidates, suppress_used_proteins
+from ..integrate.candidates import apply_candidates
+from ..integrate.protein_only import filter_proteins
 from ..io.annotation import features, read_features, write_lines
 from ..io.reads import fasta_sequences
 from ..tools import Tools
@@ -32,7 +33,7 @@ def run(config: Inputs, tools: Tools) -> None:
 
     annotated = prepare_transcripts(config, tools, palign)
     filtered = _class_filter(tools, palign, annotated, Path("first-pass.annotated.gff"))
-    combine(config, tools, palign, filtered, empty, empty)
+    combine(config, palign, filtered, empty, empty)
     first_pass_references(config, tools)
     genome = fasta_sequences(config.genome)
     train_splice_models(config, tools, genome)
@@ -46,14 +47,17 @@ def run(config: Inputs, tools: Tools) -> None:
     )
     restricted.replace(splice_hits)
     second_input = write_bytes(Path("second-pass.annotated.gff"), gffread(tools, "-F", splice_hits))
-    combine(config, tools, palign, second_input, f("coding.pwm"), empty)
+    combine(config, palign, second_input, f("coding.pwm"), empty)
 
     abundance_filtered = _remove_readthroughs(config, tools, splice_filtered)
     best_unused = _unused_proteins(config, tools, genome)
     u_cds = transcript_only_cds(config, tools)
     proteins_j = _junction_proteins(config, tools, splice_hits, palign, best_unused)
     nonexternal = write_bytes(Path("without-external.gff"), palign.read_bytes())
+    native_cds = []
     if candidate_integration:
+        if nonempty(u_cds):
+            native_cds.append(write_bytes(Path("transcript-candidates.gff"), u_cds.read_bytes()))
         proteins = _merge_external(config, tools, palign, best_unused, abundance_filtered, u_cds)
 
     combine_inputs = [abundance_filtered, proteins_j]
@@ -64,27 +68,24 @@ def run(config: Inputs, tools: Tools) -> None:
     all_palign = write_bytes(f("palign.all.gff"), gffread(tools, palign, *all_cds))
     all_hits = compare(tools, all_palign, all_transcripts, f("protref.all"))
     formatted = _class_filter(tools, all_palign, all_hits, f("protref.all.annotated.class.gff"))
-    # TransDecoder trains across the repair batch. Keep its training input
-    # independent of final candidate choices, which only affect their own loci.
-    repair_broken_cds(config, tools, all_palign, formatted, proteins)
-
-    supporting = {}
+    pools, supporting = {}, {}
+    candidate_alignments = all_palign
     if candidate_integration:
-        protein_reference = write_bytes(Path("protein-reference.gff"), gffread(tools, nonexternal, *all_cds))
+        protein_reference = write_bytes(Path("protein-reference.gff"), gffread(tools, nonexternal, *native_cds))
         protein_hits = compare(tools, protein_reference, all_transcripts, Path("protein-reference"))
+        candidate_alignments = write_bytes(Path("candidate-alignments.gff"), gffread(tools, palign, *native_cds))
         matches = Path("cds-candidates.trmap")
-        tools.run("trmap", all_palign, all_transcripts, stdout=matches)
+        tools.run("trmap", candidate_alignments, all_transcripts, stdout=matches)
         names = dict(
             line.split() for line in names_table(all_transcripts, Path("candidate-names.txt")).read_text().splitlines()
         )
         selected = f("protref.all.selected.gtf")
-        supporting = apply_candidates(all_hits, protein_hits, matches, names, selected)
-        formatted = _class_filter(tools, all_palign, selected, f("protref.all.selected.class.gff"))
+        pools, supporting = apply_candidates(all_hits, protein_hits, matches, names, selected)
+        formatted = _class_filter(tools, candidate_alignments, selected, f("protref.all.selected.class.gff"))
 
-    final_combine(config, tools, all_palign, formatted, proteins)
-    if supporting:
-        count = suppress_used_proteins(f("k.gff"), supporting)
-        print(f"Suppressed {count} protein-only models supported by an emitted external-CDS transcript", flush=True)
+    repair_broken_cds(config, tools, candidate_alignments, formatted, proteins,
+                      transcript_cds=native_cds[0] if native_cds else u_cds)
+    final_combine(config, tools, candidate_alignments, formatted, proteins, pools, supporting)
 
 
 def _class_filter(tools: Tools, palign: Path, annotation: Path, output: Path) -> Path:
@@ -155,11 +156,12 @@ def _unused_proteins(config: Inputs, tools: Tools, genome: dict[str, bytes]) -> 
         a = row.attrs
         if "CDSphase" in a:
             groups.setdefault((a["exons"], row.seqid, row.strand), []).append(a["ID"])
-    copies = write_lines(Path("protein-copy-count.txt"), (f"{group[0]} {len(group)}" for group in groups.values()))
+    copies = {group[0]: len(group) for group in groups.values()}
     remaining = gffread(tools, "--nids", f("readthrough_proteins.txt"), "--cluster-only", "--tlf",
                         "-g", config.genome, "-V", filtered)
-    tools.perl("filter_unused_proteins.pl", config.genome, filtered, copies, f("k.gff"), config.mito,
-               stdin=remaining, stdout=best)
+    clustered_rows = features(remaining.decode().splitlines())
+    mito = set(config.mito.read_text().splitlines())
+    write_lines(best, filter_proteins(genome, filtered, copies, f("k.gff"), mito, clustered_rows))
     return best
 
 

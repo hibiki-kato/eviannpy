@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 from ..driver import nonempty
+from ..integrate.repair import partition
 from ..io.annotation import features, read_features, write_lines
 from ..tools import Tools
 from .common import Inputs, gffread, write_bytes
@@ -96,14 +97,16 @@ def _genomic_cds(exons: list[tuple[int, int]], strand: str, start: int, end: int
 
 def repair_broken_cds(
     config: Inputs, tools: Tools, alignments: Path, annotated: Path, proteins: Path,
+    *, transcript_cds: Path,
 ) -> None:
     f = config.file
-    tools.perl("check_cds.pl", config.genome, annotated, config.genome, config.mito,
-               stdin=alignments, stdout=Path("check_cds.out"))
-    for suffix in ("good_cds.fa", "broken_cds.fa", "broken_ref.txt"):
-        f(suffix + ".tmp").replace(f(suffix))
-    if nonempty(f("u.cds.gff")):
-        transdecoder_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, f("u.cds.gff"))
+    suffixes = ("good_cds.fa", "broken_cds.fa", "broken_ref.txt")
+    temporary = [f(suffix + ".tmp") for suffix in suffixes]
+    partition(tools, alignments, annotated, config.genome, config.mito, *temporary)
+    for path, suffix in zip(temporary, suffixes):
+        path.replace(f(suffix))
+    if nonempty(transcript_cds):
+        transdecoder_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, transcript_cds)
         proteins = write_bytes(Path("repair-proteins.faa"), proteins.read_bytes() + transdecoder_proteins)
     tools.run("ufasta", "extract", "-f", f("broken_ref.txt"), stdin=proteins, stdout=f("broken_ref.faa"))
     hits = f("broken_cds.blastp")

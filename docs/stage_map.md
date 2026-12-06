@@ -65,6 +65,15 @@ annotation differences, fix regressions, and record the evidence in
 [`known_differences.md`](known_differences.md). Remove a packaged helper
 after its Python replacement passes those checks.
 
+The final integration retains the alignments from `trmap` in each
+transcript's candidate list. gffcompare's preferred alignment preserves
+the upstream rank when it is eligible. External CDS candidates require
+class `=` or `k`. The selected alignment supplies the ORF-repair evidence,
+and an emitted RNA model can also consume its supporting protein
+alignment. Coding checks work in transcript-oriented coordinates, then
+project the resolved CDS back to genomic exons. The same codon logic
+handles both strands and the mitochondrial stop set.
+
 | Bundled helper | Milestone | Replacement and verification |
 | --- | --- | --- |
 | `extract_utr_transcripts.pl` | 4 · CI | Emit UTR transcript groups from the first-pass coding models. Compare both strands and exon boundaries. |
