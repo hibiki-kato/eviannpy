@@ -13,6 +13,7 @@ license-files = ["LICENSE"]
 
 [tool.setuptools]
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["eviannpy*"]
 
 [tool.setuptools.dynamic]
