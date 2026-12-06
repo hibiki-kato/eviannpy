@@ -26,7 +26,7 @@ def swissprot_reference(tools: Tools, root: Path, supplied: Path | None) -> Path
     try:
         with tempfile.TemporaryDirectory(prefix="swissprot.", dir=root) as staging:
             directory = Path(staging)
-            tools.run("wget", "--no-check-certificate", _SWISSPROT_URL, cwd=directory)
+            tools.run("wget", _SWISSPROT_URL, cwd=directory)
             archive = directory / "uniprot_sprot.fasta.gz"
             expanded = directory / fasta.name
             with gzip.open(archive, "rb") as source, expanded.open("wb") as output:
