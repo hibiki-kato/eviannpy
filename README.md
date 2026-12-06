@@ -18,8 +18,9 @@ under the [GNU General Public License v3.0 only](LICENSE).
 
 ## Install
 
-From a clone of this repository, install the pinned external tools and
-the Python package.
+From a clone of this repository, install the external tools, pinned in
+one conda environment, and the Python package. Linux and macOS are
+supported.
 
 ```sh
 git submodule update --init
@@ -28,9 +29,9 @@ conda activate eviannpy
 python -m pip install -e .
 ```
 
-Provision the patched TransDecoder and compiled `ufasta` using
-the [toolchain setup](docs/toolchain.md). The draft Conda recipe is in
-[`packaging/`](packaging/). The Python runtime dependency is NumPy.
+The [toolchain notes](docs/toolchain.md) list where eviannpy's tools
+differ from those bundled with upstream EviAnn. The Python runtime
+dependency is NumPy.
 
 ## Tutorial
 

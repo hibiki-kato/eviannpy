@@ -1,10 +1,12 @@
 # Toolchain
 
-From the repository root, initialize the reference submodule and create the
-dedicated environment. The ten tool package versions in
-[`environment.yml`](../environment.yml) match the desktop EviAnn reference.
-`gffcompare` also provides `trmap`, and SNAP provides `fathom`, `forge`,
-`gff3_to_zff.pl`, and `hmm-assembler.pl`.
+Every external tool comes from conda-forge and bioconda through
+[`environment.yml`](../environment.yml). Nothing is compiled or downloaded
+outside conda. The tools that decide the annotation are pinned: HISAT2,
+StringTie, miniprot, minimap2, BLAST, SNAP, TransDecoder, gffread, and
+gffcompare. samtools, coreutils, Perl, and wget only convert, sort, or
+download data, so conda picks a version that fits each platform. The
+weekly CI run would show if one of them changed a score.
 
 ```sh
 git submodule update --init
@@ -13,33 +15,20 @@ conda activate eviannpy
 python -m pip install -e .
 ```
 
-The package source lives in `src/eviannpy/`. Run `python -m pytest` from
-the repository root after installation. The test suite imports the installed
-package, including when a built wheel is installed for CI.
+`gffcompare` also provides `trmap`, and SNAP provides `fathom`, `forge`,
+`gff3_to_zff.pl`, and `hmm-assembler.pl`. The package source lives in
+`src/eviannpy/`. Run `python -m pytest` from the repository root after
+installation. The submodule holds upstream EviAnn, used for its
+`evaluate.sh` and for the reference comparisons; eviannpy does not run
+code from it.
 
-## TransDecoder and ufasta
+## Differences from upstream's bundled tools
 
-Provision these tools in an external cache with GNU tar, GNU Make, a C++
-compiler, and curl. TransDecoder comes from the pinned EviAnn Git tree. The
-compiled `ufasta` source comes from the checksummed EviAnn 2.0.6 distribution
-archive used by the desktop reference package. Build the `ufasta` target
-directly. [EviAnn 2.0.6 source distribution](https://github.com/alekseyzimin/EviAnn_release/releases/tag/v2.0.6)
+Upstream EviAnn ships some tools inside its repository. eviannpy uses
+conda packages or Python instead.
 
-```bash
-tools="${XDG_CACHE_HOME:-$HOME/.cache}/eviannpy/setup"
-bash scripts/setup_aux_tools.sh "$tools"
-export PATH="$tools/bin:$tools/transdecoder:$PATH"
-```
-
-The patched archive and the stock TransDecoder 5.7.1 archive differ in three
-files. `PerlLib/Gene_obj.pm` always uses the quoted-name branch (which
-preserves existing quotes), `PerlLib/GFF3_utils2.pm` keeps percent escapes in GFF3
-attributes, and `util/uri_unescape.pl` passes each line through. Together
-these changes remove the `URI::Escape` dependency and change the handling
-of escaped attributes. Both commands report 5.7.1, so the checksum identifies
-the patched distribution. [Upstream patch](https://github.com/alekseyzimin/eviann/commit/036cf22)
-
-The pinned upstream tree also supplies `src/ufasta.pl`. Its `extract` command
-strips description text from FASTA headers, while the compiled binary retains
-it. The build above matches the desktop reference on `one`, `sizes -H`,
-`n50 -S`, and `extract -f` on a test FASTA containing description text.
+| Upstream | eviannpy | Effect |
+| --- | --- | --- |
+| TransDecoder 5.7.1a, patched to drop the Perl `URI::Escape` dependency ([036cf22](https://github.com/alekseyzimin/eviann/commit/036cf22)) | bioconda `transdecoder` 5.7.1, with `perl-uri` | The patch only changes names that contain `%XX` escapes. The CI scenarios give the same annotation with either. |
+| Compiled `ufasta` (`one`, `sizes -H`, `n50 -S`, `extract -f`) | `eviannpy.io.fasta` | Same output byte for byte; also accepts a file whose last line has no newline |
+| System `sort` | GNU `sort` from conda-forge `coreutils`, run with `LC_ALL=C` | The same order on Linux and macOS and in any locale |

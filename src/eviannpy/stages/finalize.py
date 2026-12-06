@@ -7,6 +7,7 @@ import shutil
 import tempfile
 
 from ..driver import nonempty
+from ..io import fasta
 from ..io.annotation import Feature, features, read_features, write_lines
 from ..tools import Tools
 from .common import Inputs, gffread, write_bytes, write_ids
@@ -147,8 +148,8 @@ def pseudogenes(config: Inputs, tools: Tools) -> None:
     multi = write_ids(Path("multi-exon-ids.txt"), {tid for tid, count in counts if count > 1})
     single = write_ids(Path("single-exon-ids.txt"), {tid for tid, _ in counts if per_gene[tid.split("-", 1)[0]] == 1})
     mex, sex = f("proteins.mex.fasta"), f("proteins.sex.fasta")
-    tools.run("ufasta", "extract", "-f", multi, stdin=proteins, stdout=mex)
-    tools.run("ufasta", "extract", "-f", single, stdin=proteins, stdout=sex)
+    fasta.extract(proteins, fasta.read_names(multi), mex)
+    fasta.extract(proteins, fasta.read_names(single), sex)
     if not (nonempty(mex) and nonempty(sex)):
         write_bytes(f("pseudo_label.gff"), f("gff").read_bytes())
         return

@@ -18,10 +18,12 @@ VERSION_FLAGS = {
     "miniprot": "--version",
     "samtools": "--version",
     "stringtie": "--version",
-    "ufasta": "--version",
     "TransDecoder.LongOrfs": "--version",
     "TransDecoder.Predict": "--version",
 }
+
+# GNU sort orders lines by the locale's collation; fix it to byte order.
+SORT_ENV = {"LC_ALL": "C"}
 
 
 class Tools:

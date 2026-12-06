@@ -4,6 +4,7 @@ import re
 
 from ..driver import nonempty
 from ..integrate.repair import partition
+from ..io import fasta
 from ..io.annotation import features, read_features, write_lines
 from ..tools import Tools
 from .common import Inputs, gffread, write_bytes
@@ -108,7 +109,7 @@ def repair_broken_cds(
     if nonempty(transcript_cds):
         transdecoder_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, transcript_cds)
         proteins = write_bytes(Path("repair-proteins.faa"), proteins.read_bytes() + transdecoder_proteins)
-    tools.run("ufasta", "extract", "-f", f("broken_ref.txt"), stdin=proteins, stdout=f("broken_ref.faa"))
+    fasta.extract(proteins, fasta.read_names(f("broken_ref.txt")), f("broken_ref.faa"))
     hits = f("broken_cds.blastp")
     _predict(config, tools, f("broken_cds.fa"), f("broken_ref.faa"), "broken_ref", hits)
     hit_names = {line.split()[0] for line in hits.read_text().splitlines() if line.strip()}

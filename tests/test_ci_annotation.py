@@ -40,3 +40,14 @@ def test_ratchet_requires_a_reason_when_the_baseline_drops():
     )
     assert check_baseline(measured, justified, previous) == ([], {})
     assert check_baseline(previous, justified, previous)[0]
+
+
+def test_tolerance_accepts_small_platform_differences_without_proposing_a_baseline():
+    baseline = {"case": SCORES}
+    close = {"case": SCORES | {"transcript": 51.8, "cds": 70.4}}
+    far = {"case": SCORES | {"gene": 83.2}}
+
+    assert check_baseline(close, baseline, baseline, tolerance=0.2) == ([], {})
+    assert check_baseline(far, baseline, baseline, tolerance=0.2) == (
+        ["case gene: baseline 82.9, measured 83.2"], {},
+    )

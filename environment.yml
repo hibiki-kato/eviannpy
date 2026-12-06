@@ -16,8 +16,10 @@ dependencies:
   - gffcompare=0.12.10
   - miniprot=0.18
   - minimap2=2.31
-  - samtools=1.24
+  - samtools
   - blast=2.17.0
   - snap=2017_03_01
-  - perl=5.32.1
+  - transdecoder=5.7.1
+  - coreutils
+  - perl
   - wget

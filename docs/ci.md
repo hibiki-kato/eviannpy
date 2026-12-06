@@ -1,8 +1,8 @@
 # Continuous integration
 
-The annotation workflow builds and installs the wheel on `ubuntu-latest`,
-runs pytest, and checks the source tree for Perl. SNAP and TransDecoder
-remain external tools.
+The annotation workflow creates the conda environment from
+`environment.yml`, builds and installs the wheel on `ubuntu-latest`,
+runs pytest, and checks the source tree for Perl.
 
 | Suite job | Coverage |
 | --- | --- |
@@ -11,7 +11,16 @@ remain external tools.
 | Compare options | External CDSs with reads or related transcripts, local `-s` protein fallback, both missing-input errors, and functional and extra-feature options. |
 | Compare formats | Paired BAM, Iso-Seq BAM, mixed BAMs, paired FASTA, and single-end FASTQ. |
 
-Each job has a 30-minute timeout. The formats job derives its files from the
+A separate `macOS core` job runs pytest and the core suite on
+`macos-latest` with a 45-minute timeout. It accepts each F1 within 0.2
+of the Linux baseline (`--tolerance 0.2`). On macOS, the annotations
+match Linux in structure except for one non-coding transcript in
+`front-small`, whose ends shift by 1 bp. Upstream `evaluate.sh`,
+however, keeps 5,115 rather than 5,126 RefSeq transcripts as the
+reference there, which moves the scores by about 0.1. The job is not
+part of `Annotation result`, so it does not block merging.
+
+Each suite job has a 30-minute timeout. The formats job derives its files from the
 existing read fixtures. It aligns the BAM inputs single-threaded, sorts
 them by coordinate, and removes program headers that contain staging paths.
 The two download-path tests use a local `wget` mock. The functional test

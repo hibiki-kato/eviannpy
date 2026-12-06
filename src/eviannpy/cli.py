@@ -7,6 +7,7 @@ import sys
 
 from . import UPSTREAM_PIN, __version__
 from .driver import Driver, Stage, load_checkpoint, lock_workdir, nonempty
+from .io import fasta
 from .io.reads import load_manifest
 from .stages import ab_initio, evidence, finalize, merge
 from .stages.common import EvidenceInputs, EvidenceMode, Inputs
@@ -39,11 +40,11 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
-def _max_intron(tools: Tools, genome: Path, requested: int, ploidy: int) -> int:
+def _max_intron(genome: Path, requested: int, ploidy: int) -> int:
     if requested > 1:
         return requested
-    _, size = tools.run("ufasta", "n50", "-S", stdin=genome).decode().split()
-    return max(100_000, int(math.sqrt(int(size) / 1000 / (ploidy if ploidy > 0 else 2) * 2) * 1000))
+    size = fasta.total_length(genome)
+    return max(100_000, int(math.sqrt(size / 1000 / (ploidy if ploidy > 0 else 2) * 2) * 1000))
 
 
 def _outputs(config: Inputs, suffixes: str) -> dict[str, str]:
@@ -77,7 +78,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
     scratch = root / ".eviannpy"
     scratch.mkdir(exist_ok=True)
     tools.env["TMPDIR"] = str(scratch)
-    names = {"gffread", "gffcompare", "ufasta", "blastp", "makeblastdb",
+    names = {"gffread", "gffcompare", "blastp", "makeblastdb",
              "TransDecoder.LongOrfs", "TransDecoder.Predict", "trmap"}
     libraries = []
     manifest = args.rnaseq.resolve() if args.rnaseq else None
@@ -91,7 +92,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
         names |= snap_tools
     versions = tools.preflight(names)
     options = {
-        "threads": args.threads, "max_intron": _max_intron(tools, genome, args.max_intron, args.ploidy),
+        "threads": args.threads, "max_intron": _max_intron(genome, args.max_intron, args.ploidy),
         "min_prot": args.min_prot, "lnc_min_tpm": args.lncrnamintpm,
         "partial": args.partial, "tools": versions,
         "perl_hash_seed": tools.env["PERL_HASH_SEED"],

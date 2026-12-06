@@ -6,7 +6,7 @@ import re
 
 from ..io.annotation import Feature
 from ..io.reads import fasta_sequences
-from ..tools import Tools
+from ..tools import SORT_ENV, Tools
 from .common import EvidenceInputs, write_lines
 
 
@@ -29,7 +29,7 @@ def run(config: EvidenceInputs, tools: Tools, bams: tuple[str, ...], gtfs: tuple
         f"{seqid}\t{start}\t{end}\tJUNC\t{count}\t{_strand(genome[seqid], start, end)}"
         for (seqid, start, end), count in totals.items()
     ))
-    tools.run("sort", "-k1,1", "-k2,3n", "-S", "10%", unsorted, stdout=config.file("junc.bed"))
+    tools.run("sort", "-k1,1", "-k2,3n", "-S", "10%", unsorted, stdout=config.file("junc.bed"), env=SORT_ENV)
     target = config.file("merged.gtf")
     if len(gtfs) == 1:
         write_lines(target, _name_transcripts(Path(gtfs[0])))

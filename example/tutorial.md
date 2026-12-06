@@ -8,8 +8,7 @@ runs.
 ## 0. Setup
 
 Install eviannpy and its external tools as described in the
-[repository README](../README.md#install) and the
-[toolchain notes](../docs/toolchain.md). Then, from the repository root,
+[repository README](../README.md#install). Then, from the repository root,
 stage the data. The script decompresses the bundled files and writes RNA
 manifests with absolute paths. Data and runs go
 to `example/work/`, which git ignores (about 500 MB after all runs):

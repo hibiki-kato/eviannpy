@@ -5,28 +5,20 @@ package:
   version: {{ version }}
 
 source:
-  - path: ..
-  - url: https://github.com/alekseyzimin/EviAnn_release/releases/download/v2.0.6/EviAnn-2.0.6.tar.gz
-    sha256: 689c525c6e2989289dfc3e0b7e12c70610c802b45ca0a3330afb4290be1ee8c0
-    folder: ufasta-source
-  - url: https://raw.githubusercontent.com/alekseyzimin/eviann/f39cb9b46e1065c0746a944686d78152de884f5e/TransDecoder-v5.7.1a.tar.gz
-    sha256: df79a32ba2c76172b8bec93276ea84ca522c007b4c95fcfbd4edad4d395fcbf0
-    folder: transdecoder
+  path: ..
 
 build:
   number: 0
-  skip: true  # [not linux]
+  noarch: python
+  script: {{ PYTHON }} -m pip install --no-deps --no-build-isolation .
+  entry_points:
+    - eviannpy = eviannpy.cli:main
 
 requirements:
-  build:
-    - {{ compiler('c') }}
-    - {{ compiler('cxx') }}
-    - make
   host:
     - python >=3.11
     - pip
     - setuptools >=77
-    - zlib
   run:
     - python >=3.11
     - numpy
@@ -36,24 +28,21 @@ requirements:
     - gffcompare =0.12.10
     - miniprot =0.18
     - minimap2 =2.31
-    - samtools =1.24
+    - samtools
     - blast =2.17.0
     - snap =2017_03_01
-    - perl =5.32.1
+    - transdecoder =5.7.1
+    - coreutils
+    - perl
     - wget
 
 test:
   commands:
     - eviannpy --version
     - eviannpy --help
-    - ufasta --version
-    - TransDecoder.LongOrfs --version
-    - TransDecoder.Predict --version
 
 about:
   home: https://github.com/hibiki-kato/eviannpy
   license: GPL-3.0-only
-  license_file:
-    - LICENSE
-    - transdecoder/LICENSE.txt
+  license_file: LICENSE
   summary: Unofficial Python reimplementation of EviAnn

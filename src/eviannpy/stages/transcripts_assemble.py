@@ -3,9 +3,10 @@ from collections.abc import Iterator
 from pathlib import Path
 import re
 
+from ..io import fasta
 from ..io.annotation import Feature
 from ..io.reads import Library, first_base
-from ..tools import Tools
+from ..tools import SORT_ENV, Tools
 from .common import EvidenceInputs, write_lines
 
 
@@ -100,10 +101,8 @@ def _expressed(lines: Iterator[str]) -> Iterator[str]:
 def _minimap_sam(config: EvidenceInputs, tools: Tools, reads: Path, preset: str, output: Path) -> Path:
     if first_base(reads) not in {b">", b"@"}:
         raise ValueError(f"Expected a FASTA or FASTQ file: {reads}")
-    sizes = tools.run("ufasta", "sizes", "-H", stdin=config.genome).decode().splitlines()
     with output.open("w") as sam:
-        for size in sizes:
-            name, length = size.split()
+        for name, length in fasta.sizes(config.genome):
             print(f"@SQ\tSN:{name}\tLN:{length}", file=sam)
         with tools.lines("minimap2", "-a", "-u", "f", "-x", preset, "-t", config.threads,
                          "-G", config.max_intron, config.genome, reads) as alignment:
@@ -130,7 +129,7 @@ def _related_transcripts(config: EvidenceInputs, tools: Tools, reads: Path) -> N
         for line in rows:
             (h if line.startswith("@") else b).write(line)
     ranked = Path("tissue0.mapq.sorted.sam")
-    tools.run("sort", "-S", "50%", "-nrk5,5", body, stdout=ranked)
+    tools.run("sort", "-S", "50%", "-nrk5,5", body, stdout=ranked, env=SORT_ENV)
     selected = Path("tissue0.filtered.sam")
     counts = Counter()
     with header.open() as headers, ranked.open() as rows, selected.open("w") as out:
