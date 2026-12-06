@@ -36,7 +36,7 @@ class Model:
 
 
 def load(path: Path, *, intermediate: bool = False,
-         transcript_references: dict[str, tuple] | None = None) -> dict[str, list[Model]]:
+         evidence_references: dict[str, dict[str, tuple]] | None = None) -> dict[str, list[Model]]:
     rows = {}
     genes = {}
     parents = {}
@@ -67,7 +67,7 @@ def load(path: Path, *, intermediate: bool = False,
         exons = tuple(sorted(set(segments[tid]["exon"]))) or ((row.start, row.end),)
         cds = tuple(sorted(set(segments[tid]["CDS"])))
         attrs = row.attrs
-        payload = _payload(attrs, intermediate, transcript_references)
+        payload = _payload(attrs, intermediate, evidence_references)
         models["transcript"].append(Model("transcript", tid, row.seqid, row.strand, exons, cds, payload))
         members[parents[tid]].append(models["transcript"][-1])
         if cds:
@@ -87,9 +87,10 @@ def load(path: Path, *, intermediate: bool = False,
     return models
 
 
-def _payload(attrs: dict[str, str], intermediate: bool, references: dict[str, tuple] | None = None) -> tuple:
-    return tuple((key, references.get(attrs[key], attrs[key])
-                  if references is not None and key == "evidence_transcript_id" else attrs[key])
+def _payload(attrs: dict[str, str], intermediate: bool,
+             references: dict[str, dict[str, tuple]] | None = None) -> tuple:
+    references = references or {}
+    return tuple((key, references[key].get(attrs[key], attrs[key]) if key in references else attrs[key])
                  for key in _ATTRIBUTES
                  if key in attrs and not (intermediate and key in _REFERENCE_IDS))
 
