@@ -1,10 +1,10 @@
 name: Annotation tests
 
 on:
-  push:
   pull_request:
   schedule:
     - cron: '37 5 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read

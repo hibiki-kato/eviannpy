@@ -20,14 +20,17 @@ missing-coding-input test expects status 1 and the download failure message.
 The missing-transcript-input test expects status 2 and the missing RNA/EST
 message. [Fixture provenance](../tests/data/README.md)
 
-A first job compares the checked-out PR merge commit to the PR base, or
-the pushed commit to the pre-push revision. Changes entirely within
+The workflow runs on pull requests, not on pushes. main accepts changes
+only through PRs, and the ruleset requires a PR to be up to date with main
+before it merges, so the merged tree is the tree its PR run tested.
+
+A first job compares the checked-out PR merge commit to the PR base.
+Changes entirely within
 `docs/`, `example/`, or Markdown files skip the four annotation jobs.
 Any change to `src/`, `tests/`, `scripts/`, `.github/`, `environment.yml`,
 `pyproject.toml`, or the upstream submodule runs all four, including Markdown
-changes under those directories. If the previous push revision is unavailable,
-the workflow runs the full suite. A weekly run on Mondays at 05:37 UTC
-also covers every case.
+changes under those directories. A weekly run on Mondays at 05:37 UTC
+and manual runs (`workflow_dispatch`) cover every case.
 
 The ruleset requires one check, `Annotation result`. It passes when every
 suite job passes, or when all of them were skipped for a documentation-only
@@ -49,8 +52,7 @@ When a score changes, copy the affected JSON entry from that job's summary
 into the baseline file. A lower value than the base revision requires a
 non-empty `reason` in the same scenario entry. Include the reason with
 the baseline change so reviewers can assess the trade-off. PRs compare
-against their base revision. Pushes compare against the pre-push revision
-when it is available.
+against their base revision.
 
 The S. pombe scores guard against regressions on one small genome. A PR
 claiming an annotation improvement must also report an evaluation on a
