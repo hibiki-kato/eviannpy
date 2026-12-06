@@ -5,6 +5,7 @@
 | [spom-small](spom-small/README.md) | Five paired FASTQ libraries, genome, and proteins for the front-half comparison. |
 | [spom-checkpoint](spom-checkpoint/README.md) | Merged assemblies, junctions, and protein alignments for the back-half comparisons, plus external CDS evidence. |
 | `spom-branches` | RNA manifests, related transcripts, simulated long reads, Swiss-Prot subset, extra features, and a mitochondrial contig list. |
+| `spom-refseq` | NCBI RefSeq annotation for the S. pombe F1 baseline. |
 
 The related-transcript fixture selects every fifth record starting with the
 third of the S. octosporus SO6 transcripts extracted with `gffread -W -w`
@@ -26,3 +27,17 @@ uses the same mock to exercise upstream's download-failure diagnostic.
 Neither case makes a Swiss-Prot network request. The extra-feature model
 is synthetic, and the mitochondrial list names S. pombe contig
 `NC_088682.1`. [Branch fixture provenance and checksums](spom-branches/manifest.json)
+
+CI derives a paired FASTA and a single-end FASTQ manifest from the paired
+short-read fixture. It derives coordinate-sorted BAMs with HISAT2 for
+short reads and minimap2 for simulated long reads. The mixed-BAM case
+uses the paired BAM and a separately aligned long-read BAM. The `-s`-only
+protein fallback uses `soct.faa` so it has enough protein evidence for
+TransDecoder.
+
+The RefSeq fixture is the original gzipped NCBI GFF for S. pombe
+`GCF_000002945.2` (ASM294v3), annotation release
+`GCF_000002945.2-RS_2026_11`, dated 2026-11-13 and retrieved 2026-12-06.
+The download matched NCBI's MD5. The harness verifies the SHA-256 of the
+bundled gzip before scoring.
+[RefSeq provenance and checksums](spom-refseq/manifest.json)

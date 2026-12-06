@@ -1,0 +1,110 @@
+{
+  "back-base": {
+    "transcript": 64.5,
+    "cds": 79.6,
+    "gene": 83.2,
+    "coding_gene": 79.7
+  },
+  "back-c": {
+    "transcript": 63.3,
+    "cds": 79.0,
+    "gene": 82.6,
+    "coding_gene": 79.3
+  },
+  "front-small": {
+    "transcript": 27.0,
+    "cds": 41.1,
+    "gene": 43.0,
+    "coding_gene": 40.8
+  },
+  "reads-proteins-cds": {
+    "transcript": 24.3,
+    "cds": 39.6,
+    "gene": 42.0,
+    "coding_gene": 40.3
+  },
+  "related-transcripts": {
+    "transcript": 47.6,
+    "cds": 67.9,
+    "gene": 72.9,
+    "coding_gene": 66.2
+  },
+  "reads-and-related": {
+    "transcript": 20.7,
+    "cds": 36.1,
+    "gene": 37.7,
+    "coding_gene": 35.8
+  },
+  "single-sample": {
+    "transcript": 20.5,
+    "cds": 35.9,
+    "gene": 37.3,
+    "coding_gene": 35.6
+  },
+  "isoseq": {
+    "transcript": 26.7,
+    "cds": 41.3,
+    "gene": 42.8,
+    "coding_gene": 41.0
+  },
+  "mix": {
+    "transcript": 24.8,
+    "cds": 39.7,
+    "gene": 41.2,
+    "coding_gene": 39.4
+  },
+  "external-cds-only": {
+    "transcript": 7.5,
+    "cds": 9.0,
+    "gene": 9.3,
+    "coding_gene": 9.3
+  },
+  "related-cds-only": {
+    "transcript": 7.5,
+    "cds": 9.0,
+    "gene": 9.3,
+    "coding_gene": 9.3
+  },
+  "swissprot-proteins": {
+    "transcript": 20.5,
+    "cds": 35.9,
+    "gene": 37.3,
+    "coding_gene": 35.6
+  },
+  "functional-options": {
+    "transcript": 27.2,
+    "cds": 40.7,
+    "gene": 43.1,
+    "coding_gene": 40.4
+  },
+  "bam": {
+    "transcript": 20.5,
+    "cds": 35.9,
+    "gene": 37.3,
+    "coding_gene": 35.6
+  },
+  "bam-isoseq": {
+    "transcript": 21.7,
+    "cds": 36.9,
+    "gene": 38.1,
+    "coding_gene": 36.5
+  },
+  "bam-mix": {
+    "transcript": 24.8,
+    "cds": 39.8,
+    "gene": 41.2,
+    "coding_gene": 39.4
+  },
+  "paired-fasta": {
+    "transcript": 20.2,
+    "cds": 35.6,
+    "gene": 37.0,
+    "coding_gene": 35.3
+  },
+  "single-end-fastq": {
+    "transcript": 47.3,
+    "cds": 67.2,
+    "gene": 72.4,
+    "coding_gene": 65.6
+  }
+}

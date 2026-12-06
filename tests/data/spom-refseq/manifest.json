@@ -1,0 +1,9 @@
+{
+  "assembly": "GCF_000002945.2",
+  "annotation_release": "GCF_000002945.2-RS_2026_11",
+  "annotation_date": "2026-11-13",
+  "retrieved": "2026-12-06",
+  "source": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/002/945/GCF_000002945.2_ASM294v3/GCF_000002945.2_ASM294v3_genomic.gff.gz",
+  "ncbi_md5": "917e54e5b4111da2edb1b7ac5b70b244",
+  "sha256": "680eaed3469d0a732d75ddabde814ab89b3b9a162e54a3c9680ae6cd07b27396"
+}
