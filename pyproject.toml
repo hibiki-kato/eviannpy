@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "eviannpy"
-version = "0.1.0"
+dynamic = ["version"]
 description = "An unofficial standalone Python derivative of EviAnn"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,4 +12,8 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 
 [tool.setuptools]
-packages = ["eviannpy"]
+[tool.setuptools.packages.find]
+include = ["eviannpy*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "eviannpy.__version__"}

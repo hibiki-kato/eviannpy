@@ -1,0 +1,2 @@
+__version__ = "0.1.0"
+UPSTREAM_PIN = "f39cb9b46e1065c0746a944686d78152de884f5e"
