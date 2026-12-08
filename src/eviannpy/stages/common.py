@@ -90,7 +90,7 @@ def names_table(gtf: Path, output: Path) -> Path:
 
 def final_combine(
     config: Inputs, tools: Tools, alignments: Path, annotation: Path, proteins: Path,
-    pools: dict[str, Transcript] | None = None, supporting: dict[str, frozenset[str]] | None = None,
+    pools: dict[str, Transcript] | None = None, consumed: dict[str, frozenset[str]] | None = None,
 ) -> None:
     if not pools:
         matches = Path("cds-candidates.trmap")
@@ -98,19 +98,19 @@ def final_combine(
         pools = read_candidates(matches)
     names = names_table(config.file("all.combined.gtf"), Path("original-names.txt"))
     combine(config, alignments, annotation, config.file("coding.pwm"),
-            config.file("fixed_cds.txt"), names, proteins, pools, supporting)
+            config.file("fixed_cds.txt"), names, proteins, pools, consumed)
 
 
 def combine(
     config: Inputs, alignments: Path, annotation: Path, pwm: Path,
     repaired: Path, names: Path | None = None, proteins: Path | None = None,
-    pools: dict[str, Transcript] | None = None, supporting: dict[str, frozenset[str]] | None = None,
+    pools: dict[str, Transcript] | None = None, consumed: dict[str, frozenset[str]] | None = None,
 ) -> None:
     original = {} if names is None else dict(line.split() for line in names.read_text().splitlines())
     outputs = ("k.gff", "u.gff", "unused_proteins.gff")
     temporary = [config.file(suffix + ".tmp") for suffix in outputs]
     combine_annotations(alignments, annotation, config.genome, config.mito, pwm, repaired, *temporary,
                         names=original, proteins=proteins, partial=bool(proteins and config.partial),
-                        min_tpm=config.lnc_min_tpm, pools=pools, supporting=supporting)
+                        min_tpm=config.lnc_min_tpm, pools=pools, consumed=consumed)
     for path, suffix in zip(temporary, outputs):
         path.replace(config.file(suffix))

@@ -92,7 +92,9 @@ def main() -> None:
     upstream = ROOT / "upstream" / "eviann"
     pin = _git(ROOT, "rev-parse", "HEAD:upstream/eviann")
     if args.head is None:
-        _git(upstream, "fetch", "--no-tags", UPSTREAM_URL, "refs/heads/main")
+        # CI checks the submodule out at depth 1; without its history the commit list would show only the head.
+        deepen = ["--unshallow"] if _git(upstream, "rev-parse", "--is-shallow-repository") == "true" else []
+        _git(upstream, "fetch", "--no-tags", *deepen, UPSTREAM_URL, "refs/heads/main")
     head = _git(upstream, "rev-parse", "--verify", "--end-of-options", (args.head or "FETCH_HEAD") + "^{commit}")
     if head == pin:
         print(f"Upstream main is still pinned at {pin}")
@@ -111,11 +113,13 @@ def main() -> None:
     if (number := existing_issue(pages, head)) is not None:
         print(f"Open issue #{number} already covers {head}")
         return
+    # An issue opened by GitHub Actions notifies only repository watchers; assigning it notifies the assignee.
+    assignee = ["--assignee", owner] if (owner := os.environ.get("WATCH_ASSIGNEE")) else []
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as draft:
         draft.write(body)
         draft.flush()
-        subprocess.run(["gh", "issue", "create", "--repo", repository, "--title", title, "--body-file", draft.name],
-                       check=True)
+        subprocess.run(["gh", "issue", "create", "--repo", repository, "--title", title, "--body-file", draft.name,
+                        *assignee], check=True)
 
 
 if __name__ == "__main__":

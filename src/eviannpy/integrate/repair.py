@@ -1,12 +1,13 @@
 from dataclasses import replace
 from pathlib import Path
 
+from ..heuristics import MIN_ALIGNMENT_FRACTION
 from ..io.annotation import write_lines
 from ..io.reads import fasta_sequences
-from ..model import Interval
+from ..model import Interval, Origin, is_external
 from ..tools import Tools
 from .annotations import Alignment, Model, aligned_cds_offsets, alignments, annotated_models
-from .coding import CodonPositions, MIN_ALIGNMENT_FRACTION, STARTS, outside_transcript, stops_for, subsequence
+from .coding import CodonPositions, STARTS, outside_transcript, stops_for, subsequence
 
 
 def _transcripts(models: list[Model]):
@@ -40,8 +41,8 @@ def partition(tools: Tools, evidence: Path, annotation: Path, genome: Path, mito
     references = alignments(evidence)
     models = [
         model for model in annotated_models(annotation, references, names={}, checking=True)
-        if model.chosen is not None and not model.transcript.id.endswith("_EXTERNAL")
-        and not (model.header.source == "EviAnnP" and model.chosen.origin == "external")
+        if model.chosen is not None and not is_external(model.transcript.id)
+        and not (model.header.source == "EviAnnP" and model.chosen.origin == Origin.EXTERNAL)
     ]
     transcript_gff = write_lines(Path("repair-transcripts.gff"), _transcripts(models))
     transcript_fasta = Path("repair-transcripts.fa")

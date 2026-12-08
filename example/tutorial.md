@@ -123,7 +123,8 @@ Each external CDS is compared with the evidence-based coding models:
 With both `-p` and `-c`, the CDSs replace SNAP and `ab_initio` is skipped.
 eviannpy avoids upstream issues
 [#6](https://github.com/alekseyzimin/eviann/issues/6) and
-[#7](https://github.com/alekseyzimin/eviann/issues/7) here. Without `-p`,
+[#7](https://github.com/alekseyzimin/eviann/issues/7) here (both fixed
+upstream after `f39cb9b`). Without `-p`,
 the CDSs are translated and used as the protein evidence, and SNAP runs.
 
 ```sh

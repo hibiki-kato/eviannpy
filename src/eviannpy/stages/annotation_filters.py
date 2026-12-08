@@ -3,11 +3,10 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 import math
 
+from ..heuristics import (ABUNDANCE_CLASS_FACTOR, ABUNDANCE_DEFAULT_FACTOR, ABUNDANCE_EXPONENT,
+                          ABUNDANCE_EXPONENT_NO_PROTEIN, NONCODING_CLASSES, PARTIAL_MATCH_FLANK)
 from ..io.annotation import Feature, features, read_features
-
-
-_CLASS_WEIGHT = {"=": 20, "k": 22, "j": 3, "q": 2}
-_UNMATCHED_CLASSES = frozenset({"i", "y", "u", "o", "x"})
+from ..model import is_assembled
 
 
 def filter_by_class(annotation: Path, alignments: Path) -> Iterator[Feature]:
@@ -26,8 +25,10 @@ def filter_by_class(annotation: Path, alignments: Path) -> Iterator[Feature]:
             code = attributes.get("class_code")
             reference = attributes.get("cmp_ref")
             start, end = bounds.get(reference, (0, 0))
-            keep = code in _UNMATCHED_CLASSES or code in {"k", "="} or (
-                code in {"n", "j", "m"} and start > row.start - 300 and end < row.end + 300
+            # CF: = and k are believable; j, m and n only when the CDS stays near the transcript.
+            keep = code in NONCODING_CLASSES or code in {"k", "="} or (
+                code in {"n", "j", "m"} and start > row.start - PARTIAL_MATCH_FLANK
+                and end < row.end + PARTIAL_MATCH_FLANK
             )
             if keep and code != "u" and reference not in bounds:
                 raise ValueError(f"Reference {reference!r} is missing for {attributes.get('transcript_id')}")
@@ -48,12 +49,12 @@ def filter_by_abundance(rows: Iterable[Feature], coding: Path) -> Iterator[str]:
             continue
         attrs = row.attrs
         tid = attrs["transcript_id"]
-        if not tid.startswith(("MSTRG", "STRG")):
+        if not is_assembled(tid):
             yield tid
             continue
         code = attrs.get("class_code")
         locus = attrs.get("gene_id", "")
-        if code in _UNMATCHED_CLASSES:
+        if code in NONCODING_CLASSES:
             reference = "u"
         else:
             reference = attrs.get("cmp_ref")
@@ -62,11 +63,12 @@ def filter_by_abundance(rows: Iterable[Feature], coding: Path) -> Iterator[str]:
             if tid in complete and code not in {"k", "j", "="}:
                 code = "p"
         _, count, tpm = tid.split(":", 2)
-        score = float(count) * math.log(float(tpm) + 1) * _CLASS_WEIGHT.get(code, 0.5)
+        score = float(count) * math.log(float(tpm) + 1) * ABUNDANCE_CLASS_FACTOR.get(code, ABUNDANCE_DEFAULT_FACTOR)
         groups[locus, reference].append((tid, score))
     for (_, reference), candidates in groups.items():
         ranked = sorted(candidates, key=lambda candidate: candidate[1], reverse=True)
-        threshold = ranked[0][1] ** (0.75 if reference.split(":", 1)[0] == "u" else 0.5)
+        no_protein = reference.split(":", 1)[0] == "u"
+        threshold = ranked[0][1] ** (ABUNDANCE_EXPONENT_NO_PROTEIN if no_protein else ABUNDANCE_EXPONENT)
         for tid, score in ranked:
             if score >= threshold:
                 yield tid

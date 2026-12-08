@@ -8,6 +8,10 @@ Known bugs are marked **BUG** ([#6](https://github.com/alekseyzimin/eviann/issue
 [#7](https://github.com/alekseyzimin/eviann/issues/7)). Blue diamonds are branches on what the user provided;
 white diamonds are decisions EviAnn makes from the data. Grey boxes drop something.
 
+Both bugs are fixed upstream. `8a105d7` fixes #6: a second gffcompare without external CDSs gives the transcript its
+protein match when the external match is not `=` or `k`. `c46cca8` fixes #7 by skipping the `EviAnnP` copy of a protein
+replaced by an external CDS. This chart still shows f39cb9b.
+
 ```mermaid
 flowchart TD
 
@@ -199,6 +203,7 @@ class DROP0,DROP1,DROP2,DROP3,XC5,ERR drop
 - Thresholds that adapt to the data: the splice-score threshold (99.9% of protein-supported transcripts pass) and the
   protein-only score threshold (median - 5). Everything else is a fixed constant.
 - Other upstream bugs and the measured eviannpy differences: [upstream findings](upstream_findings.md),
-  [known differences](known_differences.md). Stage-to-module mapping: [stage map](stage_map.md).
+  [known differences](known_differences.md). Stage-to-module mapping: [stage map](stage_map.md). Box-to-function
+  mapping and how to change a rule: [decision map](decision_map.md).
 - Sources (upstream `src/`): `eviann.sh` 307-1164; `filter_by_score.pl`, `filter_by_local_abundance.pl`, `filter_by_class_code.pl`,
   `detect_readthroughs.pl`, `filter_unused_proteins.pl`, `check_cds.pl`, `combine_gene_protein_gff.pl`.
