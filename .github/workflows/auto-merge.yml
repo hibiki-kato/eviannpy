@@ -4,8 +4,10 @@ name: Enable auto-merge
 # "Annotation result" passes and every review conversation (including Copilot's) is resolved.
 # Draft pull requests are skipped until they are marked ready. To stop one: gh pr merge <number> --disable-auto
 
+# pull_request_target runs this file as it is on main, so a pull request cannot change the job that holds the
+# write token. The job never checks out pull request code.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, reopened, ready_for_review]
 
 permissions:
