@@ -1,4 +1,50 @@
 from dataclasses import dataclass
+from enum import StrEnum
+
+
+# Identifier conventions shared by every stage. EviAnn encodes where a model came from in its identifiers, so all
+# checks on these prefixes and suffixes go through the helpers below.
+EXTERNAL_SUFFIX = "_EXTERNAL"
+ASSEMBLED_PREFIXES = ("MSTRG", "STRG")
+TRANSCRIPT_CDS_PREFIX = "XLOC_"
+SNAP_MARKER = "-snap."
+
+
+def is_external(identifier: str | None) -> bool:
+    """True for external CDSs given with -c (tagged when proteins are given too)."""
+    return bool(identifier) and identifier.endswith(EXTERNAL_SUFFIX)
+
+
+def is_assembled(identifier: str) -> bool:
+    """True for StringTie transcripts (MSTRG/STRG names)."""
+    return identifier.startswith(ASSEMBLED_PREFIXES)
+
+
+def is_transcript_cds(identifier: str | None) -> bool:
+    """True for CDSs predicted on a transcript without protein support (TransDecoder ORFs, XLOC_ ids)."""
+    return bool(identifier) and identifier.startswith(TRANSCRIPT_CDS_PREFIX)
+
+
+class Origin(StrEnum):
+    """The evidence behind a CDS reference."""
+
+    PROTEIN = "protein"
+    EXTERNAL = "external"
+    TRANSCRIPT = "transcript"
+    ABINITIO = "abinitio"
+
+
+def reference_origin(reference_id: str, alignment_source: str | None = None) -> Origin:
+    """Classify a CDS reference. The alignment's GFF source, when known, identifies SNAP predictions."""
+    if is_external(reference_id):
+        return Origin.EXTERNAL
+    if is_transcript_cds(reference_id):
+        return Origin.TRANSCRIPT
+    if alignment_source is None:
+        snap = SNAP_MARKER in reference_id
+    else:
+        snap = alignment_source == "SNAP"
+    return Origin.ABINITIO if snap else Origin.PROTEIN
 
 
 @dataclass(frozen=True)
@@ -17,7 +63,7 @@ class Interval:
 @dataclass(frozen=True)
 class CdsCandidate:
     reference_id: str
-    origin: str
+    origin: Origin
     class_code: str
     chain: tuple[Interval, ...]
     shared_junctions: int

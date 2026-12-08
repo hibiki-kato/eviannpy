@@ -9,7 +9,6 @@ from ..model import Interval
 STARTS = frozenset({b"ATG"})
 NUCLEAR_STOPS = frozenset({b"TAA", b"TAG", b"TGA"})
 MITOCHONDRIAL_STOPS = frozenset({b"AGA", b"AGG", b"TAA", b"TAG"})
-MIN_ALIGNMENT_FRACTION = 0.75
 _COMPLEMENT = bytes.maketrans(b"ACGTacgt", b"TGCAtgca")
 _BASES = bytes(b"ACGT".find(bytes([base]).upper()) % 5 for base in range(256))
 

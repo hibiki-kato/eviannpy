@@ -6,6 +6,7 @@ from ..integrate.candidates import apply_candidates
 from ..integrate.protein_only import filter_proteins
 from ..io.annotation import features, read_features, write_lines
 from ..io.reads import fasta_sequences
+from ..model import EXTERNAL_SUFFIX, is_external
 from ..tools import Tools
 from . import readthrough, splice_models
 from .annotation_filters import filter_by_abundance, filter_by_class
@@ -15,6 +16,7 @@ from .splice_filter import first_pass_references, prepare_transcripts, splice_fi
 
 
 def run(config: Inputs, tools: Tools) -> None:
+    """The merge stage, flowchart boxes O1 through F13 (see docs/decision_map.md)."""
     f = config.file
     palign = f("palign.fixed.gff")
     if config.mode is EvidenceMode.EXTERNAL_CDS_ONLY:
@@ -64,24 +66,37 @@ def run(config: Inputs, tools: Tools) -> None:
     all_palign = write_bytes(f("palign.all.gff"), gffread(tools, palign, *all_cds))
     all_hits = compare(tools, all_palign, all_transcripts, f("protref.all"))
     formatted = _class_filter(tools, all_palign, all_hits, f("protref.all.annotated.class.gff"))
-    pools, supporting = {}, {}
-    candidate_alignments = all_palign
+    candidate_alignments, pools, consumed = all_palign, {}, {}
     if config.mode is EvidenceMode.PROTEIN_AND_EXTERNAL_CDS:
-        protein_reference = write_bytes(Path("protein-reference.gff"), gffread(tools, nonexternal, *native_cds))
-        protein_hits = compare(tools, protein_reference, all_transcripts, Path("protein-reference"))
-        candidate_alignments = write_bytes(Path("candidate-alignments.gff"), gffread(tools, palign, *native_cds))
-        matches = Path("cds-candidates.trmap")
-        tools.run("trmap", candidate_alignments, all_transcripts, stdout=matches)
-        names = dict(
-            line.split() for line in names_table(all_transcripts, Path("candidate-names.txt")).read_text().splitlines()
-        )
-        selected = f("protref.all.selected.gtf")
-        pools, supporting = apply_candidates(all_hits, protein_hits, matches, names, selected)
-        formatted = _class_filter(tools, candidate_alignments, selected, f("protref.all.selected.class.gff"))
+        candidate_alignments, formatted, pools, consumed = _select_with_external_cds(
+            config, tools, palign, nonexternal, native_cds, all_transcripts, all_hits)
 
     repair_broken_cds(config, tools, candidate_alignments, formatted, proteins,
                       transcript_cds=native_cds[0] if native_cds else u_cds)
-    final_combine(config, tools, candidate_alignments, formatted, proteins, pools, supporting)
+    final_combine(config, tools, candidate_alignments, formatted, proteins, pools, consumed)
+
+
+def _select_with_external_cds(config: Inputs, tools: Tools, palign: Path, nonexternal: Path, native_cds: list[Path],
+                              transcripts: Path, all_hits: Path):
+    """C2/F0 with external CDSs: choose each transcript's CDS with ``integrate.candidates.select``.
+
+    Needs the gffcompare best match with externals (``all_hits``), the best match without them, and every
+    candidate trmap finds. Returns the candidate alignments, the class-filtered selected matches, the candidate
+    pools and the proteins consumed by transcripts that keep an external CDS.
+    """
+    f = config.file
+    protein_reference = write_bytes(Path("protein-reference.gff"), gffread(tools, nonexternal, *native_cds))
+    protein_hits = compare(tools, protein_reference, transcripts, Path("protein-reference"))
+    candidate_alignments = write_bytes(Path("candidate-alignments.gff"), gffread(tools, palign, *native_cds))
+    matches = Path("cds-candidates.trmap")
+    tools.run("trmap", candidate_alignments, transcripts, stdout=matches)
+    names = dict(
+        line.split() for line in names_table(transcripts, Path("candidate-names.txt")).read_text().splitlines()
+    )
+    selected = f("protref.all.selected.gtf")
+    pools, consumed = apply_candidates(all_hits, protein_hits, matches, names, selected)
+    formatted = _class_filter(tools, candidate_alignments, selected, f("protref.all.selected.class.gff"))
+    return candidate_alignments, formatted, pools, consumed
 
 
 def _class_filter(tools: Tools, palign: Path, annotation: Path, output: Path) -> Path:
@@ -140,7 +155,7 @@ def _unused_proteins(config: Inputs, tools: Tools, genome: dict[str, bytes]) -> 
             if row.kind == "gene":
                 tid = row.attrs["ID"]
                 score, exonic = scores_by_id.get(tid, (0, 0))
-                keep = tid.endswith("_EXTERNAL") or (score > threshold and exonic > threshold)
+                keep = is_external(tid) or (score > threshold and exonic > threshold)
             if keep:
                 yield row
 
@@ -184,7 +199,7 @@ def _external_alignments(config: Inputs, tools: Tools, output: Path) -> Path:
     rows = write_lines(Path("external-cds-exons.gff"), cds_as_exons())
     options = ("-J", "-g", config.genome) if tagged else ()
     clean = gffread(tools, "-F", *options, stdin=rows)
-    suffix = "_EXTERNAL" if tagged else ""
+    suffix = EXTERNAL_SUFFIX if tagged else ""
 
     def external_ids():
         parents = {}

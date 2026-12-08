@@ -2,14 +2,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterator
 
+from ..heuristics import NONCODING_CLASSES
 from ..io.annotation import Feature, read_features
-from ..model import CdsCandidate, Interval, Transcript
+from ..model import CdsCandidate, Interval, Transcript, is_assembled, is_external, reference_origin
 from .coding import ExonicCoordinates
 
 
-NONCODING_CLASSES = frozenset("iyuox")
-CODING_CLASSES = ("=", "k", "j", "m", "n")
-SOURCES = ("StringTie", "EviAnnP", "EviAnnE")
+SOURCES = ("StringTie", "EviAnnP", "EviAnnE")  # output order within a locus (F9)
 
 
 @dataclass(frozen=True)
@@ -112,7 +111,7 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
         tid, code = attrs["ID"], attrs.get("class_code", "")
         reference = attrs.get("cmp_ref")
         locus = attrs.get("xloc", attrs.get("geneID", ""))
-        if header.source == "EviAnnP" and tid.endswith("_EXTERNAL"):
+        if header.source == "EviAnnP" and is_external(tid):
             reference = tid
         transcript_name = names.get(tid, tid)
         _, _, tags = transcript_name.partition(":")
@@ -127,15 +126,11 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
             else:
                 yield Model(transcript, header, (), locus, None, original, "contained_in" in attrs)
             continue
-        if reference and reference.endswith("_EXTERNAL") and code not in {"=", "k"}:
-            continue
         if reference not in references:
             raise ValueError(f"Missing protein alignment {reference} for {tid}")
         alignment = references[reference]
         chain = tuple(Interval(part.start, part.end) for part in alignment.cds)
-        origin = ("external" if reference.endswith("_EXTERNAL") else
-                  "abinitio" if alignment.header.source == "SNAP" else
-                  "transcript" if reference.startswith("XLOC_") else "protein")
+        origin = reference_origin(reference, alignment.header.source)
         selected = next((candidate for candidate in candidate_list if candidate.reference_id == reference), None)
         if selected is None:
             selected = CdsCandidate(reference, origin, code, chain, 0, 0)
@@ -145,8 +140,10 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
         exons = fit_exons(exons, alignment, last)
         if not last:
             header = replace(header, start=exons[0].start, end=exons[-1].end)
-        contained = ("contained_in" in attrs and not (tid.endswith("_EXTERNAL") or transcript_name.endswith("_EXTERNAL"))
-                     and not (header.source == "EviAnnP" and attrs["contained_in"].startswith(("MSTRG", "STRG"))))
+        # F1: contained models are redundant, except external CDSs and protein-only models inside a StringTie
+        # transcript.
+        contained = ("contained_in" in attrs and not (is_external(tid) or is_external(transcript_name))
+                     and not (header.source == "EviAnnP" and is_assembled(attrs["contained_in"])))
         yield Model(transcript, header, exons, locus, selected, original, contained)
 
 

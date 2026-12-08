@@ -1,3 +1,17 @@
+"""Final combine: place a CDS on each transcript and write the loci (flowchart F1-F13).
+
+``combine`` runs the boxes in order:
+
+1. ``resolve_cds`` (F2-F8) places the chosen CDS on each transcript or rejects it.
+2. ``_coding_records`` (F9-F10) emits coding models per locus and marks their proteins used.
+3. ``_retire_consumed_protein_only_models`` (F10) removes protein-only models whose protein was consumed by an
+   emitted transcript with an external CDS (see ``candidates.consumed_proteins``).
+4. ``_noncoding_records`` (F12-F13) emits lncRNA loci.
+5. ``_unused_alignments`` writes the proteins no model used.
+
+The numbers each box uses are in ``eviannpy.heuristics``.
+"""
+
 from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
@@ -6,14 +20,15 @@ from typing import Iterator
 
 import numpy as np
 
+from ..heuristics import (CODING_CLASSES, LNC_JUNCTION_DIVERSITY_MAX, LNC_MIN_SAMPLES, MIN_ALIGNMENT_FRACTION,
+                          STRONG_MATCH_CLASSES, TERMINAL_FLANK)
 from ..io.annotation import Feature, write_lines
 from ..io.reads import fasta_sequences
-from ..model import Interval, Transcript
-from .annotations import CODING_CLASSES, SOURCES, Alignment, Model, aligned_cds_offsets, alignments, annotated_models
-from .coding import CodonPositions, MIN_ALIGNMENT_FRACTION, STARTS, extend_cds, outside_transcript, stops_for, subsequence
+from ..model import Interval, Transcript, is_assembled, is_external, is_transcript_cds
+from .annotations import SOURCES, Alignment, Model, aligned_cds_offsets, alignments, annotated_models
+from .coding import CodonPositions, STARTS, extend_cds, outside_transcript, stops_for, subsequence
 
 
-_TERMINAL_FLANK = 48
 _SOURCES = {source: i for i, source in enumerate(SOURCES)}
 _CLASSES = {code: i for i, code in enumerate(CODING_CLASSES)}
 _PROTEIN_PUNCTUATION = str.maketrans(";=%&", "____")
@@ -43,6 +58,8 @@ def _adjusted_exons(model: Model, before: bytes, after: bytes) -> Model:
 def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial: bool,
                 repair: tuple[int, int] | None, donor: np.ndarray | None,
                 acceptor: np.ndarray | None, partial: bool, external_only: bool) -> ResolvedCds | None:
+    """F2-F8: put the chosen CDS on the transcript, or return None to drop it. External CDSs are taken as given."""
+    # F2: place the CDS (or its repaired frame) on the transcript.
     coordinates = model.coordinates
     sequence = coordinates.sequence(genome)
     start, end = repair if repair is not None else aligned_cds_offsets(model, reference)
@@ -58,6 +75,7 @@ def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial
         return ResolvedCds(model, reference.span, subsequence(sequence, start).decode(),
                            subsequence(sequence, end - 3).decode())
 
+    # F3: CDS length must be a multiple of 3; trim at the end with a valid start, else at the start with a stop.
     modified = repair is not None or invalid_start or invalid_end
     stop_codons = stops_for(mitochondrial)
     remainder = (end - start) % 3
@@ -70,13 +88,14 @@ def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial
         else:
             return None
 
+    # F4: cut at in-frame stops. F5: find start and stop, extending into the genome when the CDS reaches an end.
     codons = CodonPositions(sequence, mitochondrial)
     stop = codons.first_stop(start, end - 3)
     if stop is not None and stop > 0:
         end = stop + 3
     fixed_start, fixed_end = codons.fix(sequence, start, end, mitochondrial, extend_start=True)
-    before, after = coordinates.flanks(genome, _TERMINAL_FLANK)
-    if len(before) == len(after) == _TERMINAL_FLANK and (
+    before, after = coordinates.flanks(genome, TERMINAL_FLANK)
+    if len(before) == len(after) == TERMINAL_FLANK and (
         fixed_end - fixed_start < original_length * MIN_ALIGNMENT_FRACTION
         or subsequence(sequence, fixed_start).upper() not in STARTS
         or subsequence(sequence, fixed_end - 3).upper() not in stop_codons
@@ -86,18 +105,22 @@ def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial
         if before or after:
             model = _adjusted_exons(model, before, after)
             sequence = before + sequence + after
+    # F6: the CDS must keep most of the aligned protein length.
     length = fixed_end - fixed_start
     if length < original_length * MIN_ALIGNMENT_FRACTION:
         return None
     region = model.coordinates.genomic(fixed_start, fixed_end, reference.span)
     if model.original_span.start > region.end or model.original_span.end < region.start:
         return None
+    # F7: start and stop both present (--partial: at least one).
     first = subsequence(sequence, fixed_start)
     last = subsequence(sequence, fixed_end - 3)
     valid_ends = int(first.upper() in STARTS) + int(last.upper() in stop_codons)
     if valid_ends < (1 if partial else 2):
         return None
-    if model.chosen.class_code not in {"=", "k", "j"} and modified and length < MIN_ALIGNMENT_FRACTION * len(sequence):
+    # F8: a weak match whose CDS changed must still cover most of the transcript.
+    if (model.chosen.class_code not in STRONG_MATCH_CLASSES and modified
+            and length < MIN_ALIGNMENT_FRACTION * len(sequence)):
         return None
     return ResolvedCds(model, region, first.decode() if first.upper() in STARTS else "MISSING",
                        last.decode() if last.upper() in stop_codons else "MISSING")
@@ -163,7 +186,7 @@ def _transcript_records(cds: ResolvedCds, parts: tuple, transcript: str, gene: s
     if evidence_protein in descriptions:
         evidence_protein += ":" + descriptions[evidence_protein]
     evidence = "protein_only" if model.header.source == "EviAnnP" else "complete"
-    if model.chosen.reference_id.startswith("XLOC_"):
+    if is_transcript_cds(model.chosen.reference_id):
         evidence = "transcript_only"
     header = replace(model.header, kind="mRNA", source="EviAnn", start=min(model.header.start, cds.region.start),
                      end=max(model.header.end, cds.region.end)).with_gff_attributes(**{
@@ -199,6 +222,11 @@ def _gene_key(row: Feature) -> tuple:
 
 
 def _coding_records(loci: dict[str, Locus], names: dict[str, str], descriptions: dict[str, str]):
+    """F9-F10: per locus, StringTie models first, then protein-only, then external-only; within each = k j m n.
+
+    A protein-only model is skipped when its protein is already used, and a protein-only or external model when
+    its CDS chain is already output. Every emitted model marks its protein used.
+    """
     records = {}
     references = {}
     used, chains = set(), set()
@@ -241,10 +269,15 @@ def _coding_records(loci: dict[str, Locus], names: dict[str, str], descriptions:
     return records, used, references
 
 
-def _suppress_supported_proteins(records: dict, references: dict[str, str],
-                                 supporting: dict[str, frozenset[str]]) -> tuple[set[str], int]:
+def _retire_consumed_protein_only_models(records: dict, references: dict[str, str],
+                                         consumed: dict[str, frozenset[str]]) -> tuple[set[str], int]:
+    """F10 for external CDSs: drop protein-only models whose protein an emitted transcript consumed.
+
+    ``consumed`` maps a StringTie transcript (original name) that carries an external CDS to the proteins it used
+    up. Only emitted transcripts count. Gene spans shrink to the models that remain.
+    """
     transcripts = [row.attrs for group in records.values() for row in group if row.kind == "mRNA"]
-    used = set().union(*(supporting.get(a["evidence_transcript_id"], ()) for a in transcripts
+    used = set().union(*(consumed.get(a["evidence_transcript_id"], ()) for a in transcripts
                          if a["evidence"] == "complete"))
     removed = {a["ID"] for a in transcripts if a["evidence"] == "protein_only"
                and (a["evidence_transcript_id"] in used or references[a["ID"]] in used)}
@@ -286,6 +319,8 @@ def _endpoint_overlap(index: dict, seqid: str, start: int, end: int) -> bool:
 
 def _noncoding_records(loci: dict[str, Locus], coding: dict, names: dict[str, str],
                        final: bool, min_tpm: float) -> Iterator[Feature]:
+    """F12-F13: a non-coding locus becomes lncRNA when no coding gene overlaps it, its junctions agree and, in the
+    final pass, each StringTie transcript has enough TPM and samples."""
     index = _locus_index(coding)
     records = {}
     for locus in loci.values():
@@ -305,7 +340,7 @@ def _noncoding_records(loci: dict[str, Locus], coding: dict, names: dict[str, st
             if overlaps:
                 continue
             junctions = [(left.end, right.start) for model in members for left, right in zip(model.exons, model.exons[1:])]
-            if len(set(junctions)) / (len(junctions) + 1) > 0.66:
+            if len(set(junctions)) / (len(junctions) + 1) > LNC_JUNCTION_DIVERSITY_MAX:
                 continue
         identity = f"{locus.id}U_lncRNA"
         output = []
@@ -314,9 +349,9 @@ def _noncoding_records(loci: dict[str, Locus], coding: dict, names: dict[str, st
             if model.contained:
                 continue
             name = names.get(model.transcript.id, model.transcript.id)
-            if final and name.startswith(("MSTRG", "STRG")):
+            if final and is_assembled(name):
                 library_count = name.partition(":")[2].partition(":")[0]
-                if (model.transcript.tpm or 0) < min_tpm or int(library_count or 0) < 2:
+                if (model.transcript.tpm or 0) < min_tpm or int(library_count or 0) < LNC_MIN_SAMPLES:
                     continue
             count += 1
             txid = f"{identity}-mRNA-{count}"
@@ -343,7 +378,7 @@ def combine(alignments_path: Path, annotation: Path, genome_path: Path, mito_pat
             pwm: Path, repaired: Path, coding_output: Path, noncoding_output: Path,
             unused_output: Path, *, names: dict[str, str], proteins: Path | None,
             partial: bool, min_tpm: float, pools: dict[str, Transcript] | None = None,
-            supporting: dict[str, frozenset[str]] | None = None) -> None:
+            consumed: dict[str, frozenset[str]] | None = None) -> None:
     references = alignments(alignments_path)
     genome = fasta_sequences(genome_path)
     mito = set(mito_path.read_text().splitlines())
@@ -353,6 +388,7 @@ def combine(alignments_path: Path, annotation: Path, genome_path: Path, mito_pat
         for line in stream:
             identity, start, end = line.split()
             repairs[identity] = (int(start), int(end))
+    # F0-F8: group the models by locus and resolve each coding model's CDS.
     loci: dict[str, Locus] = {}
     for model in annotated_models(annotation, references, names=names, pools=pools):
         locus = loci.setdefault(model.locus, Locus(model.locus))
@@ -362,16 +398,16 @@ def combine(alignments_path: Path, annotation: Path, genome_path: Path, mito_pat
         result = None
         if not model.contained and model.chosen.class_code in _CLASSES and model.header.source in _SOURCES:
             identity = model.transcript.id
-            external = identity.endswith("_EXTERNAL") or names.get(identity, "").endswith("_EXTERNAL")
+            external = is_external(identity) or is_external(names.get(identity))
             seqid = model.header.seqid
             result = resolve_cds(model, references[model.chosen.reference_id], genome[seqid], seqid in mito,
                                  repairs.get(identity), donor, acceptor, partial, external)
         locus.coding.append((model, result))
     coding, used, emitted_references = _coding_records(loci, names, _reference_names(proteins))
     noncoding = list(_noncoding_records(loci, coding, names, proteins is not None, min_tpm))
-    if supporting:
-        supporting_ids, count = _suppress_supported_proteins(coding, emitted_references, supporting)
-        used.update(supporting_ids)
+    if consumed:
+        consumed_ids, count = _retire_consumed_protein_only_models(coding, emitted_references, consumed)
+        used.update(consumed_ids)
         print(f"Suppressed {count} protein-only models supported by an emitted external-CDS transcript", flush=True)
     with coding_output.open("w") as output:
         print("##gff-version 3", "# EviAnn automated annotation", sep="\n", file=output)
