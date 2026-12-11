@@ -6,7 +6,7 @@ from scripts.upstream_watch import affected_stages, existing_issue, read_stage_m
 def test_watch_maps_pinned_driver_lines_and_helpers():
     mapping = Path(__file__).resolve().parents[1] / "docs" / "stage_map.md"
     lines, files = read_stage_map(mapping)
-    diff = "@@ -413,2 +413,4 @@\n@@ -1150,0 +1151 @@"
+    diff = "@@ -413,2 +413,4 @@\n@@ -1196,0 +1197 @@"
     stages = affected_stages("src/eviann.sh", diff, lines, files)
 
     assert stages == ["`stages.transcripts_merge`", "`stages.finalize.add_external`"]
