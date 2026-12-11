@@ -119,7 +119,7 @@ def main() -> None:
         draft.write(body)
         draft.flush()
         subprocess.run(["gh", "issue", "create", "--repo", repository, "--title", title, "--body-file", draft.name,
-                        *assignee], check=True)
+                        "--label", "upstream", *assignee], check=True)
 
 
 if __name__ == "__main__":
