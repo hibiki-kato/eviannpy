@@ -1,4 +1,4 @@
-# Stage map for EviAnn f39cb9b
+# Stage map for EviAnn 44df8e5
 
 Line numbers refer to the [pinned driver](../upstream/eviann/src/eviann.sh).
 Module names are relative to `src/eviannpy/`. `G` is the genome FASTA basename,
@@ -13,17 +13,17 @@ stages. Upstream removes many intermediates unless `--debug` is enabled.
 | 412–478 | `stages.transcripts_merge` | `transcripts_merge.success` | Tissue BAMs and GTFs, genome | `G.junc.bed`, `G.merged.gtf`, transient gffcompare tracking/combined GTF |
 | 480–493 | `stages.protein2genome.deduplicate` | `protein2genome.deduplicate.success` | Protein FASTA | `P.uniq` when a protein FASTA is present |
 | 495–508 | `stages.protein2genome.align` | `protein2genome.align.success` | Genome, `P.uniq`, max-intron setting | `G.P.uniq.palign.gff`, empty when no protein FASTA was supplied |
-| 510–608 | `stages.merge` | `merge.success` at 920 | `G.merged.gtf`, `G.P.uniq.palign.gff` or `-c` CDSs, genome | `G.palign.fixed.gff`, optional `P.cds`, strand-cleaned `G.gtf`, `G.protref.annotated.gtf`, first-pass `G.k.gff`, `G.utrs.gff`, `G.cds.gff` |
+| 510–608 | `stages.merge` | `merge.success` at 965 | `G.merged.gtf`, `G.P.uniq.palign.gff` or `-c` CDSs, genome | `G.palign.fixed.gff`, optional `P.cds`, strand-cleaned `G.gtf`, `G.protref.annotated.gtf`, first-pass `G.k.gff`, `G.utrs.gff`, `G.cds.gff` |
 | 610–752 | `stages.merge` | Same marker | Genome, `G.k.gff`, `G.gtf`, `G.junc.bed`, `G.protref.annotated.gtf`, `G.utrs.gff`, `G.cds.gff`, `G.palign.fixed.gff` | `G.coding.pwm`, optional `G.neg.pwm`, `G.num_introns.txt`, transcript scores and WAM threshold, `G.spliceFiltered.gtf`, `G.protref.spliceFiltered.annotated.gtf`, second-pass `G.k.gff`, `G.u.gff`, `G.unused_proteins.gff`, `G.abundanceFiltered.spliceFiltered.gtf` |
 | 754–851 | `stages.merge` | Same marker | Second-pass models, protein FASTA and `P.uniq`, genome, coding and negative PWMs, intron counts, optional `-c` CDSs | `G.best_unused_proteins.gff`, `G.u.cds.gff`, `G.j_proteins.gtf`, optional `P.all` and updates to the alignments and unused models |
-| 853–921 | `stages.merge` | Same marker | `G.palign.fixed.gff`, `G.u.cds.gff`, `G.best_unused_proteins.gff`, `G.j_proteins.gtf`, filtered GTF, genome, coding PWM, proteins and optional mitochondrial contig list | `G.all.combined.gtf`, `G.palign.all.gff`, `G.protref.all.annotated.class.gff`, broken/good CDS FASTAs and reference hits, optional `G.fixed_cds.txt`, final `G.k.gff` and `G.u.gff` |
-| 923–1022 | `stages.ab_initio` | `ab_initio.success` | Genome, `G.k.gff`, `G.spliceFiltered.gtf`, fixed/all CDS alignments and final-merge inputs | SNAP training data in `ab_initio/`, `G.spliceFiltered.nomatch.gtf`, `G.snap.combined.gtf`, `G.snap.filtered.gff`, optionally revised `G.k.gff` and `G.u.gff` |
-| 1024–1037 | `stages.finalize.loci` | `loci.success` | `G.k.gff`, `G.u.gff` | `G.k.std.gff`, `G.locus_transcripts`, `G.gff` |
-| 1039–1088 | `stages.finalize.pseudogenes` | `pseudo_detect.success` | `G.gff`, genome | `G.proteins.fasta` and single-/multi-exon subsets, optional `G.sex2mex.blastp`, `G.pseudo_label.gff` |
-| 1090–1092 | `stages.finalize.build` | None | `G.pseudo_label.gff`, genome | Final `G.proteins.fasta` and `G.transcripts.fasta` |
-| 1093–1124 | `stages.finalize.functional` (annotation) | `functional.success` when functional annotation is enabled | Pseudogene-labeled GFF and final FASTAs, existing or downloaded Swiss-Prot | `G.maker2uni.blastp`, `G.functional_note.pseudo_label.gff`, `G.functional_note.{proteins,transcripts}.fasta`, summary counters |
-| 1126–1144 | `driver` | None | Intermediate files and debug setting | Removes selected intermediates |
-| 1146–1164 | `stages.finalize.add_external` | `add_external.success` when `--extra` is supplied | `--extra` GFF and pseudogene-labeled GFF with functional notes when available | `G.pseudo_label.extra.gff` or `G.functional_note.pseudo_label.extra.gff` |
+| 853–966 | `stages.merge` | Same marker | `G.palign.fixed.gff`, `G.u.cds.gff`, `G.best_unused_proteins.gff`, `G.j_proteins.gtf`, filtered GTF, genome, coding PWM, proteins and optional mitochondrial contig list | `G.all.combined.gtf`, `G.palign.all.gff`, `G.protref.all.annotated.class.gff`, broken/good CDS FASTAs and reference hits, optional `G.fixed_cds.txt`, final `G.k.gff` and `G.u.gff` |
+| 968–1067 | `stages.ab_initio` | `ab_initio.success` | Genome, `G.k.gff`, `G.spliceFiltered.gtf`, fixed/all CDS alignments and final-merge inputs | SNAP training data in `ab_initio/`, `G.spliceFiltered.nomatch.gtf`, `G.snap.combined.gtf`, `G.snap.filtered.gff`, optionally revised `G.k.gff` and `G.u.gff` |
+| 1069–1082 | `stages.finalize.loci` | `loci.success` | `G.k.gff`, `G.u.gff` | `G.k.std.gff`, `G.locus_transcripts`, `G.gff` |
+| 1084–1133 | `stages.finalize.pseudogenes` | `pseudo_detect.success` | `G.gff`, genome | `G.proteins.fasta` and single-/multi-exon subsets, optional `G.sex2mex.blastp`, `G.pseudo_label.gff` |
+| 1135–1137 | `stages.finalize.build` | None | `G.pseudo_label.gff`, genome | Final `G.proteins.fasta` and `G.transcripts.fasta` |
+| 1138–1169 | `stages.finalize.functional` (annotation) | `functional.success` when functional annotation is enabled | Pseudogene-labeled GFF and final FASTAs, existing or downloaded Swiss-Prot | `G.maker2uni.blastp`, `G.functional_note.pseudo_label.gff`, `G.functional_note.{proteins,transcripts}.fasta`, summary counters |
+| 1171–1190 | `driver` | None | Intermediate files and debug setting | Removes selected intermediates |
+| 1192–1210 | `stages.finalize.add_external` | `add_external.success` when `--extra` is supplied | `--extra` GFF and pseudogene-labeled GFF with functional notes when available | `G.pseudo_label.extra.gff` or `G.functional_note.pseudo_label.extra.gff` |
 
 The pin has ten top-level success markers and the nested HISAT2 marker.
 The `build` row names the unmarked FASTA export. External CDS evidence
