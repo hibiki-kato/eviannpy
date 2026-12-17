@@ -5,6 +5,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 
 
@@ -24,6 +25,14 @@ VERSION_FLAGS = {
 
 # GNU sort orders lines by the locale's collation; fix it to byte order.
 SORT_ENV = {"LC_ALL": "C"}
+
+
+class ToolError(RuntimeError):
+    def __init__(self, command: Sequence[str], code: int, log: Path):
+        # The kernel kills a process that runs out of RAM; miniprot aborts when an allocation fails.
+        self.out_of_memory = code in (-signal.SIGKILL, -signal.SIGABRT)
+        hint = " (probably out of RAM: use fewer threads or a higher --max-ram)" if self.out_of_memory else ""
+        super().__init__(f"{shlex.join(command)} exited {code}{hint}. See {log}")
 
 
 class Tools:
@@ -73,7 +82,7 @@ class Tools:
                 cwd=cwd, check=False,
             )
         if completed.returncode:
-            raise RuntimeError(f"{shlex.join(args)} exited {completed.returncode}. See {stderr or self.log}")
+            raise ToolError(args, completed.returncode, stderr or self.log)
         return completed.stdout or b""
 
     @contextmanager
@@ -92,7 +101,7 @@ class Tools:
                     process.stdout.close()
                 code = process.wait()
                 if code:
-                    raise RuntimeError(f"{shlex.join(args)} exited {code}. See {self.log}")
+                    raise ToolError(args, code, self.log)
 
     def pipeline(self, commands: Sequence[Sequence[object]], output: Path) -> None:
         args = [[str(arg) for arg in command] for command in commands]
@@ -117,7 +126,7 @@ class Tools:
                 raise
             for command, code in zip(args, statuses, strict=True):
                 if code:
-                    raise RuntimeError(f"{shlex.join(command)} exited {code}. See {self.log}")
+                    raise ToolError(command, code, self.log)
 
     def _log_command(self, log, line: str) -> None:
         if self.verbose:

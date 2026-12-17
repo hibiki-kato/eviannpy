@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Runs have a RAM limit by default: the memory free at the start (all of it
+  on macOS), less 10% of the machine. `--max-ram GB` sets it and
+  `--max-ram 0` removes it. It covers the whole run, tools included. The
+  kernel enforces it with systemd 253 or later; elsewhere eviannpy checks
+  every second.
+- miniprot aligns proteins above 10,000 aa in a separate pass on two
+  threads, and is retried with half the threads when it runs out of RAM.
+  The alignments and their order do not change.
 - Upstream pin moved from `44df8e5` to `83de07c`.
   - SNAP is skipped when the maximum intron derived from the genome size
     exceeds 500 kb (genomes above 250 Mb at ploidy 2). Setting `-m` keeps
