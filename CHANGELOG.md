@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- Runs have a RAM limit by default: the memory free at the start, less 10%
-  of the machine. `--max-ram GB` sets it and `--max-ram 0` removes it. With
-  systemd 253 or later it covers the whole run, tools included; on other
-  Linux hosts it applies to each process.
+- Runs have a RAM limit by default: the memory free at the start (all of it
+  on macOS), less 10% of the machine. `--max-ram GB` sets it and
+  `--max-ram 0` removes it. It covers the whole run, tools included. The
+  kernel enforces it with systemd 253 or later; elsewhere eviannpy checks
+  every second.
 - miniprot aligns proteins above 10,000 aa in a separate pass on two
   threads, and is retried with half the threads when it runs out of RAM.
   The alignments and their order do not change.

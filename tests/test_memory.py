@@ -1,5 +1,7 @@
 from pathlib import Path
 import signal
+import subprocess
+import sys
 
 import pytest
 
@@ -10,15 +12,48 @@ from eviannpy.stages.protein2genome import align
 from eviannpy.tools import ToolError
 
 
-def test_default_limit_leaves_room_for_the_machine(monkeypatch):
-    meminfo = "MemTotal: 104857600 kB\nMemAvailable: 83886080 kB\nCommitLimit: 52428800 kB\nCommitted_AS: 10485760 kB"
-    monkeypatch.setattr(memory.Path, "read_text", lambda path: "0\n")
-    assert memory.allowed_gb(meminfo) == 70
-    monkeypatch.setattr(memory.Path, "read_text", lambda path: "2\n")
-    assert memory.allowed_gb(meminfo) == 30
+@pytest.mark.parametrize("overcommit, expected", [("0", 70), ("2", 30)])
+def test_default_limit_leaves_room_for_the_machine(tmp_path, monkeypatch, overcommit, expected):
+    meminfo, policy = tmp_path / "meminfo", tmp_path / "overcommit"
+    meminfo.write_text(
+        "MemTotal: 104857600 kB\nMemAvailable: 83886080 kB\nCommitLimit: 52428800 kB\nCommitted_AS: 10485760 kB\n")
+    policy.write_text(overcommit + "\n")
+    monkeypatch.setattr(memory, "_MEMINFO", meminfo)
+    monkeypatch.setattr(memory, "_OVERCOMMIT", policy)
+    assert memory.allowed_gb() == expected
 
 
-@pytest.mark.skipif(not Path("/proc/meminfo").exists(), reason="needs Linux")
+def test_run_members_are_this_process_and_its_descendants():
+    processes = "  1 0 900 init\n 10 1 50 python\n 11 10 20 /opt/bin/perl\n 12 11 300 /opt/bin/miniprot\n 13 1 800 other\n"
+    assert memory._run_members(processes, 10) == {
+        10: (50 * 1024, "python"), 11: (20 * 1024, "perl"), 12: (300 * 1024, "miniprot"),
+    }
+
+
+def test_held_ram_covers_what_the_process_allocated():
+    script = "import os; data = os.urandom(200 * 2**20); print(flush=True); input()"
+    with subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+        process.stdout.readline()
+        resident = memory._run_members(memory._processes(), process.pid)[process.pid][0]
+        assert 200 * 2**20 <= memory._held(process.pid, resident) < 400 * 2**20
+        process.communicate(b"\n")
+
+
+def test_watch_stops_the_largest_process_and_the_run_goes_on():
+    script = """
+import subprocess, sys, threading
+from eviannpy import memory
+threading.Thread(target=memory._watch, args=(300 * 2**20, 0.1), daemon=True).start()
+hold = "import time; data = b'x' * (int({}) * 2**20); time.sleep({})"
+small = subprocess.Popen([sys.executable, "-c", hold.format(1, 4)])
+large = subprocess.Popen([sys.executable, "-c", hold.format(500, 60)])
+print(large.wait(), small.wait())
+"""
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60, check=True)
+    assert result.stdout.splitlines()[-1] == "-9 0"
+    assert result.stdout.count("over its limit") == 1
+
+
 @pytest.mark.parametrize("requested, current, restarts", [
     (40, None, True), (None, None, True), (0, None, False),
     (40, 40, False), (None, 30, False), (40, 30, False), (20, 30, True),
