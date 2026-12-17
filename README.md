@@ -1,7 +1,7 @@
 # eviannpy
 
 eviannpy is an unofficial Python reimplementation of EviAnn designed to be
-easy to read, debug, and extend. It uses upstream EviAnn main at `44df8e5` as
+easy to read, debug, and extend. It uses upstream EviAnn main at `83de07c` as
 the baseline and aims for annotation results that are as good or better.
 Annotation differences are evaluated against RefSeq. [Measured differences](docs/known_differences.md) ·
 [Upstream findings](docs/upstream_findings.md)

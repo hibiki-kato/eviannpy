@@ -25,6 +25,9 @@ PROTEIN_FLOOR_CAP = 80
 PROTEIN_TIE_RATIO = 0.9999  # near ties: score above best x ratio
 PROTEIN_TIE_WIDENING = 150  # the ratio drops by (protein-only loci / complete models) / this
 
+# DAB: SNAP is skipped when the intron limit derived from the genome size exceeds this (250 Mb at ploidy 2).
+SNAP_MAX_DERIVED_INTRON = 500_000
+
 # C2/F0 external CDS selection: an external CDS is used only with these classes (Aleksey's rule, eviann#6).
 EXTERNAL_ACCEPTED_CLASSES = frozenset({"=", "k"})
 

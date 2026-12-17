@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Upstream pin moved from `44df8e5` to `83de07c`.
+  - SNAP is skipped when the maximum intron derived from the genome size
+    exceeds 500 kb (genomes above 250 Mb at ploidy 2). Setting `-m` keeps
+    SNAP.
+  - `evidence=protein_only` now requires the model and its CDS to come from
+    the same protein alignment. A protein alignment that carries another
+    protein's CDS is `complete`. The set of models does not change.
 - Upstream pin moved from `f39cb9b` to `44df8e5`. The new commits change
   only external CDS integration in `src/eviann.sh` (alekseyzimin/eviann
   #6, #7 and #9), which eviannpy already handles; `evaluate.sh` and the

@@ -150,8 +150,8 @@ subgraph FIN["<span style='font-size:26px;font-weight:bold'>Final combine: decid
 end
 
 %% ---------------- ab_initio ----------------
-subgraph AB["<span style='font-size:26px;font-weight:bold'>ab_initio (skipped when -c is given together with proteins)</span>"]
-  F10 --> DAB{"Ab initio switched off?"}
+subgraph AB["<span style='font-size:26px;font-weight:bold'>ab_initio (skipped when -c is given together with proteins, or for large genomes)</span>"]
+  F10 --> DAB{"Ab initio switched off?<br/>(-c with proteins, or the intron limit derived<br/>from the genome size is above 500 kb)"}
   DAB -->|yes| L1
   DAB -->|no| AB1["Train SNAP on the first isoform of complete models with class = or k"]
   AB1 --> AB2["Predict genes only around transcripts with no CDS<br/>(genome masked except 2 kb around them)"]
@@ -199,7 +199,8 @@ class DROP0,DROP1,DROP2,DROP3,XC5,ERR drop
 - "Match to ONE best candidate" (gffcompare) appears twice; it is the root of both bugs. A transcript can only carry
   the candidate gffcompare picked, so a rejected external leaves nothing (#6) and the replaced protein is forgotten
   (#7). eviannpy keeps every candidate and the proteins that support each emitted transcript, so neither bug occurs.
-- `-c` together with proteins switches off the ab initio step.
+- `-c` together with proteins switches off the ab initio step. So does a genome whose derived maximum intron is above
+  500 kb (250 Mb at ploidy 2), unless `-m` sets the maximum intron.
 - Thresholds that adapt to the data: the splice-score threshold (99.9% of protein-supported transcripts pass) and the
   protein-only score threshold (median - 5). Everything else is a fixed constant.
 - Other upstream bugs and the measured eviannpy differences: [upstream findings](upstream_findings.md),
