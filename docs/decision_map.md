@@ -1,58 +1,110 @@
-# Decision map
+# Biological decision-to-code map
 
-Where each box of the [decision flow](eviann_flow.md) lives in eviannpy, for the merge stage and the final
-combine. Box IDs are the Mermaid node IDs in `eviann_flow.md`. Module names are relative to `src/eviannpy/`.
-Constants are in [`heuristics.py`](../src/eviannpy/heuristics.py). [Stage map](stage_map.md) covers the other
-stages by upstream line range.
+Every node ID in the [current eviannpy flowchart](eviann_flow.md) is mapped below to the Python function that
+implements it. Multiple boxes can describe decisions inside one function; a box can also span several functions.
+Links point to the relevant definitions. Diagram subgraph IDs group biological stages rather than executable code.
+Memory caps, scheduling and resume controls are not flowchart nodes. See the [stage map](stage_map.md) for
+execution boundaries and SNAP eligibility.
 
-| Box | Decision | Function | Constants |
-| --- | --- | --- | --- |
-| O1, O2 | Fix strands, drop single-exon transcripts inside multi-exon ones | `stages.splice_filter.prepare_transcripts` | |
-| C1, CB1 | Best protein per transcript, first combine | `stages.merge.run`, `integrate.combine.combine` | |
-| SP, SS, TH, SF | Splice models, transcript scores, threshold, filter | `stages.splice_filter`, `stages.splice_models` | |
-| RTX | Trim readthrough exons | `stages.readthrough.detect_exons`, `remove_exons` | |
-| LA | Local abundance filter | `stages.annotation_filters.filter_by_abundance` | `ABUNDANCE_*` |
-| RD | Readthrough transcripts | `stages.merge._remove_readthroughs`, `stages.readthrough.detect_models` | |
-| UP1 | Unused proteins: splice threshold, readthroughs | `stages.merge._unused_proteins` | |
-| UP2, UP3 | Protein-only candidates: ends, score floor, near ties | `integrate.protein_only.filter_proteins` | `PROTEIN_*` |
-| UT, TD | ORF-derived CDSs for transcripts without a protein | `stages.orfs.transcript_only_cds` | |
-| JP | `j` proteins become candidates (`EviAnnP`) | `stages.merge._junction_proteins` | |
-| XC1–XC4 | External CDSs as candidates | `stages.merge._merge_external` | |
-| CF | Is the match believable? | `stages.annotation_filters.filter_by_class` | `PARTIAL_MATCH_FLANK` |
-| BR | Broken ORF repair | `stages.orfs.repair_broken_cds`, `integrate.repair.partition` | `MIN_ALIGNMENT_FRACTION` |
-| C2, F0 | Which CDS a transcript carries (with external CDSs) | `integrate.candidates.select`, via `stages.merge._select_with_external_cds` | `EXTERNAL_ACCEPTED_CLASSES` |
-| F1 | Contained models are redundant | `integrate.annotations.annotated_models` | |
-| F2–F8 | Place the CDS, frame, stops, ends, length, weak matches | `integrate.combine.resolve_cds` | `TERMINAL_FLANK`, `MIN_ALIGNMENT_FRACTION`, `STRONG_MATCH_CLASSES` |
-| F9, F10 | Output order per locus, used proteins, repeated chains | `integrate.combine._coding_records` | `CODING_CLASSES` |
-| F10 | Proteins consumed by a transcript with an external CDS | `integrate.candidates.consumed_proteins`, `integrate.combine._retire_consumed_protein_only_models` | |
-| DAB | Skip SNAP for large genomes | `cli._genome_allows_snap` | `SNAP_MAX_DERIVED_INTRON` |
-| F12, F13 | lncRNA loci | `integrate.combine._noncoding_records` | `LNC_JUNCTION_DIVERSITY_MAX`, `LNC_MIN_SAMPLES` |
+## Inputs and evidence preparation
 
-## Where eviannpy departs from the flow
+| IDs | Biological operation | Implementation |
+| --- | --- | --- |
+| G, R, P, E, X | Genome, RNA, protein, related-transcript and external-CDS inputs | [`cli.parser`](../src/eviannpy/cli.py#L19) |
+| DM, MI0, MI | Maximum intron length: supplied or estimated from genome size/ploidy | [`cli._max_intron`](../src/eviannpy/cli.py#L47) |
+| DMT, MT | Mitochondrial stop-codon set | [`integrate.combine.combine`](../src/eviannpy/integrate/combine.py#L383); [`integrate.coding.stops_for`](../src/eviannpy/integrate/coding.py#L35) |
+| DE, DE0, E1, E2 | Related-transcript alignment, splice correction, assembly and evidence weighting | [`stages.transcripts_assemble.run`](../src/eviannpy/stages/transcripts_assemble.py#L35); [`stages.transcripts_assemble._related_transcripts`](../src/eviannpy/stages/transcripts_assemble.py#L122); [`stages.transcripts_assemble._repair_related`](../src/eviannpy/stages/transcripts_assemble.py#L166) |
+| DR, DR0, RT | Dispatch RNA libraries or use related-species transcript evidence | [`cli._annotate`](../src/eviannpy/cli.py#L82); [`stages.transcripts_assemble.run`](../src/eviannpy/stages/transcripts_assemble.py#L35) |
+| H | Short-read spliced alignment | [`stages.transcripts_assemble._short_alignments`](../src/eviannpy/stages/transcripts_assemble.py#L64) |
+| LR | Long-read spliced alignment | [`stages.transcripts_assemble._long_alignments`](../src/eviannpy/stages/transcripts_assemble.py#L115) |
+| ST, STL, STM | StringTie short/long/mixed assembly and expression filtering | [`stages.transcripts_assemble.run`](../src/eviannpy/stages/transcripts_assemble.py#L35); [`stages.transcripts_assemble._expressed`](../src/eviannpy/stages/transcripts_assemble.py#L88) |
+| J | Count and strand RNA splice junctions | [`stages.transcripts_merge.run`](../src/eviannpy/stages/transcripts_merge.py#L19); [`stages.transcripts_merge._junction_counts`](../src/eviannpy/stages/transcripts_merge.py#L73); [`stages.transcripts_merge._strand`](../src/eviannpy/stages/transcripts_merge.py#L89) |
+| NS, ONE, MG | Merge samples, choose transcript ends and filter by sample support/TPM | [`stages.transcripts_merge.run`](../src/eviannpy/stages/transcripts_merge.py#L19); [`stages.transcripts_merge._settle_ties`](../src/eviannpy/stages/transcripts_merge.py#L47); [`stages.transcripts_merge._name_transcripts`](../src/eviannpy/stages/transcripts_merge.py#L117) |
+| DP, DC, DSF, SPU, SPD | Choose supplied proteins, external-CDS-only evidence or Swiss-Prot | [`cli._evidence_mode`](../src/eviannpy/cli.py#L68); [`cli._annotate`](../src/eviannpy/cli.py#L82); [`stages.finalize.swissprot_reference`](../src/eviannpy/stages/finalize.py#L20) |
+| PD | Deduplicate identical proteins | [`stages.protein2genome.deduplicate`](../src/eviannpy/stages/protein2genome.py#L23) |
+| PM | Align proteins to the genome and convert alignments | [`stages.protein2genome.align`](../src/eviannpy/stages/protein2genome.py#L41); [`stages.protein2genome._miniprot`](../src/eviannpy/stages/protein2genome.py#L71); [`stages.protein2genome._convert`](../src/eviannpy/stages/protein2genome.py#L98) |
+| XONLY | Use external CDSs in place of protein alignments when no proteins are supplied | [`stages.merge.run`](../src/eviannpy/stages/merge.py#L18); [`stages.merge._external_alignments`](../src/eviannpy/stages/merge.py#L189) |
 
-Upstream f39cb9b gives each transcript only the one CDS reference gffcompare picks (C2). With external CDSs,
-eviannpy keeps every trmap candidate and chooses with an ordered rule list, `SELECTION_RULES` in
-`integrate/candidates.py`:
+## Transcript filtering and CDS candidates
 
-1. A match to a protein, transcript ORF or SNAP model is kept.
-2. An external CDS that matches with `=` or `k` is kept.
-3. Otherwise another external CDS on the transcript that matches with `=` or `k`.
-4. Otherwise the match without external CDSs (a second gffcompare), when it is coding. This is upstream's fix for
-   #6 in `8a105d7`.
-5. Otherwise the best other coding candidate that is not external.
-6. Otherwise the non-coding result without external CDSs.
+| IDs | Biological operation | Implementation |
+| --- | --- | --- |
+| O1, O2 | Repair strands and remove conflicting single-exon transcripts | [`stages.splice_filter.prepare_transcripts`](../src/eviannpy/stages/splice_filter.py#L16) |
+| C1, CB1, CB2 | Protein matching and successive CDS combination passes | [`stages.merge.run`](../src/eviannpy/stages/merge.py#L18); [`stages.common.compare`](../src/eviannpy/stages/common.py#L55); [`integrate.combine.combine`](../src/eviannpy/integrate/combine.py#L383) |
+| SP | Train positive/negative splice-site models | [`stages.splice_filter.train_splice_models`](../src/eviannpy/stages/splice_filter.py#L91); [`stages.splice_models.train`](../src/eviannpy/stages/splice_models.py#L53) |
+| SS | Score transcript splice sites | [`stages.splice_models.score`](../src/eviannpy/stages/splice_models.py#L175) |
+| TH, SF | Set the splice-score threshold, filter transcripts and average ends | [`stages.splice_models.filter_transcripts`](../src/eviannpy/stages/splice_models.py#L208); [`stages.splice_filter.splice_filter`](../src/eviannpy/stages/splice_filter.py#L138) |
+| RTX | Find and trim readthrough UTR exons | [`stages.readthrough.detect_exons`](../src/eviannpy/stages/readthrough.py#L32); [`stages.readthrough.remove_exons`](../src/eviannpy/stages/readthrough.py#L52) |
+| LA | Filter abundance within each locus and protein match | [`stages.annotation_filters.filter_by_abundance`](../src/eviannpy/stages/annotation_filters.py#L39) |
+| RD | Remove readthrough transcripts | [`stages.merge._remove_readthroughs`](../src/eviannpy/stages/merge.py#L107); [`stages.readthrough.detect_models`](../src/eviannpy/stages/readthrough.py#L86) |
+| UP, UP1 | Score/filter unused proteins and remove readthroughs | [`stages.merge._unused_proteins`](../src/eviannpy/stages/merge.py#L130) |
+| UP2, UP3, BUP | Select protein-only candidates using valid ends, score floors and near ties | [`integrate.protein_only.filter_proteins`](../src/eviannpy/integrate/protein_only.py#L36) |
+| UT, TD, UCDS | Predict and project transcript-derived ORFs with protein homology support | [`stages.orfs.transcript_only_cds`](../src/eviannpy/stages/orfs.py#L34); [`stages.orfs._predict`](../src/eviannpy/stages/orfs.py#L13); [`stages.orfs.project_cds`](../src/eviannpy/stages/orfs.py#L63) |
+| JP | Add class-j protein alignments as transcript candidates | [`stages.merge._junction_proteins`](../src/eviannpy/stages/merge.py#L179) |
+| XC, XCN, XC1, XC2, XC3, XC4, XC5 | Admit external CDSs and remove overlapping transcript-derived CDSs | [`stages.merge.run`](../src/eviannpy/stages/merge.py#L18); [`stages.merge._merge_external`](../src/eviannpy/stages/merge.py#L227); [`stages.merge._external_alignments`](../src/eviannpy/stages/merge.py#L189) |
+| ALL, CDSALL | Assemble transcript and CDS candidate sets | [`stages.merge.run`](../src/eviannpy/stages/merge.py#L18) |
+| C2 | Best CDS matches with/without externals and full trmap candidate pools | [`stages.merge._select_with_external_cds`](../src/eviannpy/stages/merge.py#L79); [`integrate.candidates.read_candidates`](../src/eviannpy/integrate/candidates.py#L145) |
+| C2S | Apply ordered CDS-selection rules and record consumed proteins | [`integrate.candidates.apply_candidates`](../src/eviannpy/integrate/candidates.py#L180); [`integrate.candidates.select`](../src/eviannpy/integrate/candidates.py#L126); [`integrate.candidates.consumed_proteins`](../src/eviannpy/integrate/candidates.py#L105) |
+| CF, DROP0 | Reject implausible CDS matches by class and extent | [`stages.annotation_filters.filter_by_class`](../src/eviannpy/stages/annotation_filters.py#L12) |
+| BR | Partition broken CDSs, predict replacement frames and retain homology-supported repair | [`integrate.repair.partition`](../src/eviannpy/integrate/repair.py#L39); [`stages.orfs.repair_broken_cds`](../src/eviannpy/stages/orfs.py#L99) |
 
-A transcript that keeps an external CDS consumes its protein match without externals and every protein with the
-same CDS chain. Their protein-only models are not emitted (#7; upstream `c46cca8` drops the `EviAnnP` copies).
+## Final CDS decisions and annotation
 
-## Changing a rule
+| IDs | Biological operation | Implementation |
+| --- | --- | --- |
+| F0, NC | Separate coding from noncoding models by selected match | [`integrate.annotations.annotated_models`](../src/eviannpy/integrate/annotations.py#L104); [`integrate.combine.combine`](../src/eviannpy/integrate/combine.py#L383) |
+| F1, DROP1 | Remove contained models except accepted external/protein exceptions | [`integrate.annotations.annotated_models`](../src/eviannpy/integrate/annotations.py#L104); [`integrate.combine.combine`](../src/eviannpy/integrate/combine.py#L383) |
+| F2, F2X | Place CDS; preserve external model CDS without ordinary end/frame refinement | [`integrate.combine.combine`](../src/eviannpy/integrate/combine.py#L383); [`integrate.combine.resolve_cds`](../src/eviannpy/integrate/combine.py#L58) |
+| F3, F3a, F4, F5 | Frame trimming, premature stops and terminal codon search/extension | [`integrate.combine.resolve_cds`](../src/eviannpy/integrate/combine.py#L58); [`integrate.coding.CodonPositions`](../src/eviannpy/integrate/coding.py#L108); [`integrate.coding.extend_cds`](../src/eviannpy/integrate/coding.py#L180) |
+| F6, DROP4, F7, DROP2, F8, DROP3 | Require CDS length, valid ends and weak-match coverage | [`integrate.combine.resolve_cds`](../src/eviannpy/integrate/combine.py#L58) |
+| F9 | Order models and suppress already-used references or duplicate CDS chains | [`integrate.combine._coding_records`](../src/eviannpy/integrate/combine.py#L226) |
+| F10 | Track used references; retire protein-only copies consumed by emitted external-CDS transcripts | [`integrate.candidates.consumed_proteins`](../src/eviannpy/integrate/candidates.py#L105); [`integrate.combine._coding_records`](../src/eviannpy/integrate/combine.py#L226); [`integrate.combine._retire_consumed_protein_only_models`](../src/eviannpy/integrate/combine.py#L278) |
+| EV | Assign protein_only, transcript_only or complete evidence labels | [`integrate.combine._transcript_records`](../src/eviannpy/integrate/combine.py#L181) |
+| F12, F13 | Filter noncoding loci by coding overlap, junction agreement, TPM and sample support | [`integrate.combine._noncoding_records`](../src/eviannpy/integrate/combine.py#L326) |
+| DAB, AB1, AB2, AB3, DAB2, AB4 | Optional SNAP training, masked prediction, support filtering and recombination | [`stages.ab_initio.run`](../src/eviannpy/stages/ab_initio.py#L19); [`stages.ab_initio._training_rows`](../src/eviannpy/stages/ab_initio.py#L73); [`stages.ab_initio._predict_strands`](../src/eviannpy/stages/ab_initio.py#L105); [`stages.ab_initio._snap_matches`](../src/eviannpy/stages/ab_initio.py#L141) |
+| L1 | Group coding transcripts by CDS overlap and assign genes | [`stages.finalize.loci`](../src/eviannpy/stages/finalize.py#L42); [`stages.finalize.reassign_loci`](../src/eviannpy/stages/finalize.py#L75) |
+| PS1, PS1a, PS2 | Detect processed pseudogenes and remove their CDS features | [`stages.finalize.pseudogenes`](../src/eviannpy/stages/finalize.py#L138); [`stages.finalize._label_pseudogenes`](../src/eviannpy/stages/finalize.py#L172) |
+| DF, FN1 | Assign product names from Swiss-Prot homology | [`stages.finalize.functional`](../src/eviannpy/stages/finalize.py#L196) |
+| DX, FN2 | Import nonoverlapping extra gene models | [`stages.finalize.add_external`](../src/eviannpy/stages/finalize.py#L208); [`stages.functional_notes.add_features`](../src/eviannpy/stages/functional_notes.py#L92) |
+| OUT | Export the final annotation and protein/transcript sequences | [`stages.finalize.build`](../src/eviannpy/stages/finalize.py#L190); [`stages.finalize.functional`](../src/eviannpy/stages/finalize.py#L196); [`stages.finalize.add_external`](../src/eviannpy/stages/finalize.py#L208) |
 
-- A number or class set: edit its constant in `heuristics.py`, which names the box it belongs to.
-- How a transcript's CDS is chosen: add, remove or reorder functions in `SELECTION_RULES`. Each rule takes the
-  transcript (with its candidates), its best match and its best match without external CDSs, and returns a
-  `Match` or None. `select` accepts another rule tuple, so a variant can be tested without editing the default.
-- A new check on a placed CDS: add it to `resolve_cds` at the step it belongs to; the steps are marked F2–F8.
-- Update the box in `eviann_flow.md` and its row here in the same change.
+## Ordered CDS-selection rules (C2S)
 
-Not yet in `heuristics.py`: the splice score bonuses and threshold (TH), TransDecoder and BLAST parameters (TD),
-and the readthrough locus size (RD). The lncRNA TPM minimum is a command-line option.
+| IDs | Biological operation | Implementation |
+| --- | --- | --- |
+| CS1 | Keep a nonexternal best match | [`integrate.candidates.keep_evidence_match`](../src/eviannpy/integrate/candidates.py#L57) |
+| CS2 | Keep an accepted external best match | [`integrate.candidates.keep_accepted_external`](../src/eviannpy/integrate/candidates.py#L62) |
+| CS3 | Find another accepted external CDS | [`integrate.candidates.other_accepted_external`](../src/eviannpy/integrate/candidates.py#L67) |
+| CS4 | Fall back to the coding match without externals | [`integrate.candidates.protein_match_without_externals`](../src/eviannpy/integrate/candidates.py#L76) |
+| CS5 | Find another coding nonexternal candidate | [`integrate.candidates.best_evidence_candidate`](../src/eviannpy/integrate/candidates.py#L81) |
+| CS6 | Retain the noncoding result without externals | [`integrate.candidates.no_coding_match`](../src/eviannpy/integrate/candidates.py#L90) |
+
+The order is defined by `SELECTION_RULES` in [candidates.py](../src/eviannpy/integrate/candidates.py).
+`consumed_proteins` records protein support; `_retire_consumed_protein_only_models` removes copies only after
+an RNA transcript carrying the external CDS has been emitted. External inputs are tagged `EviAnnE` by
+`_external_alignments`; `annotated_models` uses their selected `cmp_ref` without a special self-reference override.
+
+## Rule constants and parameters
+
+[heuristics.py](../src/eviannpy/heuristics.py) defines the shared biological constants:
+
+| IDs | Constants |
+| --- | --- |
+| LA | `ABUNDANCE_CLASS_FACTOR`, `ABUNDANCE_DEFAULT_FACTOR`, `ABUNDANCE_EXPONENT`, `ABUNDANCE_EXPONENT_NO_PROTEIN` |
+| UP2, UP3 | `PROTEIN_END_SEARCH`, `PROTEIN_SCORE_MARGIN`, `PROTEIN_FLOOR_CAP`, `PROTEIN_TIE_RATIO`, `PROTEIN_TIE_WIDENING` |
+| C2S, CS2, CS3 | `EXTERNAL_ACCEPTED_CLASSES` |
+| CF | `PARTIAL_MATCH_FLANK`, `NONCODING_CLASSES` |
+| F0, F9 | `CODING_CLASSES`, `NONCODING_CLASSES` |
+| BR, F5–F8 | `TERMINAL_FLANK`, `MIN_ALIGNMENT_FRACTION`, `STRONG_MATCH_CLASSES` |
+| F13 | `LNC_JUNCTION_DIVERSITY_MAX`, `LNC_MIN_SAMPLES` |
+
+Other biological parameters are local to the linked functions: splice-model orders and score thresholds (SP/TH),
+readthrough locus size (RD), protein alignment parameters (PM), and TransDecoder/BLAST settings (TD/BR).
+The minimum ORF length, partial-CDS setting and lncRNA TPM minimum come from `cli.parser`.
+
+## Changing a biological rule
+
+- Change its implementation or constant and update the corresponding flowchart box and mapping row together.
+- To change CDS preference, edit `SELECTION_RULES`; `select` also accepts a replacement rule tuple for experiments.
+- To change CDS validity, edit the appropriate F2–F8 check in `resolve_cds`.
+- Keep execution controls in the operational documentation, outside the biological flowchart.

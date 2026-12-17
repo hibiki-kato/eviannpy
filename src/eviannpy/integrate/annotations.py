@@ -111,8 +111,6 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
         tid, code = attrs["ID"], attrs.get("class_code", "")
         reference = attrs.get("cmp_ref")
         locus = attrs.get("xloc", attrs.get("geneID", ""))
-        if header.source == "EviAnnP" and is_external(tid):
-            reference = tid
         transcript_name = names.get(tid, tid)
         _, _, tags = transcript_name.partition(":")
         tpm = _abundance(tags.partition(":")[2])

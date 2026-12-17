@@ -1,20 +1,13 @@
 # eviannpy
 
-eviannpy is an unofficial Python reimplementation of EviAnn designed to be
-easy to read, debug, and extend. It uses upstream EviAnn main at `83de07c` as
-the baseline and aims for annotation results that are as good or better.
-Annotation differences are evaluated against RefSeq. [Measured differences](docs/known_differences.md) ·
-[Upstream findings](docs/upstream_findings.md)
+An unofficial Python reimplementation of [EviAnn](https://github.com/alekseyzimin/eviann),
+built to be easy to read, debug, and extend. Based on upstream `83de07c`,
+with annotation differences evaluated against RefSeq.
 
-The original EviAnn was developed by Aleksey V. Zimin, Daniela Puiu, Mihaela
-Pertea, James A. Yorke, and Steven L. Salzberg. [EviAnn source](https://github.com/alekseyzimin/eviann)
+[Measured differences](docs/known_differences.md) · [Upstream findings](docs/upstream_findings.md) ·
+[Original paper: Zimin et al. (2026)](https://doi.org/10.1038/s41592-026-03156-0)
 
-Zimin et al. (2026), *Efficient evidence-based genome annotation with EviAnn*,
-Nature Methods 23, 1521–1527. [Paper](https://doi.org/10.1038/s41592-026-03156-0)
-
-Copyright (C) 2026 eviannpy contributors. eviannpy is derived from EviAnn,
-copyright its authors and licensed under GPL-3.0. eviannpy is licensed
-under the [GNU General Public License v3.0 only](LICENSE).
+© 2026 eviannpy contributors; original EviAnn © its authors. [GPL-3.0-only](LICENSE).
 
 ## Install
 
@@ -63,21 +56,6 @@ starts at EviAnn's merge stage and writes `<genome>.pseudo_label.gff` and
 its FASTA exports. Supply `-c external_cds.gff3` to include external CDS
 evidence. eviannpy verifies the checkpoint and writes each stage's checksum
 marker after publishing its outputs.
-
-## RAM limit
-
-eviannpy and its tools together may use the RAM that is free when the run
-starts (on macOS, all RAM), less 10% of the machine (at least 2 GB), so a
-large genome cannot take the machine down. Set another limit with
-`--max-ram 40` (GB), or none with `--max-ram 0`. An existing cgroup limit,
-such as a container's, is kept.
-
-With systemd 253 or later the kernel enforces the limit. On other Linux hosts
-and on macOS, eviannpy checks every second and stops the largest process when
-the run is over the limit, so a very fast increase can pass it briefly.
-
-miniprot is retried with half the threads when it runs out of RAM. Any other
-tool stops the run; rerun the same command with a higher limit to resume.
 
 ## More options
 
