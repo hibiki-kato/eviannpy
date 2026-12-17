@@ -6,6 +6,7 @@ can report it or retry.
 """
 
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
 import ctypes
 import os
@@ -45,12 +46,9 @@ def _cgroup_limit() -> int | None:
     path = next((line[3:] for line in _OWN_CGROUP.read_text().splitlines() if line.startswith("0::")), "/")
     group = _CGROUPS / path.lstrip("/")
     limits = []
-    while group.is_relative_to(_CGROUPS) and group != _CGROUPS:
-        try:
-            limits.append(int((group / "memory.max").read_text()))
-        except (OSError, ValueError):  # no memory controller, or "max"
-            pass
-        group = group.parent
+    for level in (group, *group.parents):
+        with suppress(OSError, ValueError):  # no memory controller, or "max"
+            limits.append(int((level / "memory.max").read_text()))
     return min(limits, default=None)
 
 
@@ -116,17 +114,14 @@ def _watch(limit: int, interval: float = 1) -> None:
         # A killed process needs time to give its RAM back; do not kill another one meanwhile.
         if members.get(stopping, (0, ""))[0]:
             continue
-        stopping = None
         total = sum(size for size, _ in members.values())
         if total > limit:
             stopping = max(members, key=lambda pid: members[pid][0])
             size, name = members[stopping]
             print(f"The run holds {total / GB:.1f} GB of RAM, over its limit: stopping {name} ({size / GB:.1f} GB)",
                   flush=True)
-            try:
+            with suppress(ProcessLookupError):
                 os.kill(stopping, signal.SIGKILL)
-            except ProcessLookupError:
-                stopping = None
 
 
 def limit_run(requested_gb: int | None, argv: Sequence[str]) -> None:

@@ -17,6 +17,9 @@
   - `evidence=protein_only` now requires the model and its CDS to come from
     the same protein alignment. A protein alignment that carries another
     protein's CDS is `complete`. The set of models does not change.
+- Merged transcripts no longer vary between runs on macOS. When samples
+  assemble an intron chain with different ends of equal length, the first
+  sample's ends are kept, as gffcompare already did on Linux.
 - Upstream pin moved from `f39cb9b` to `44df8e5`. The new commits change
   only external CDS integration in `src/eviann.sh` (alekseyzimin/eviann
   #6, #7 and #9), which eviannpy already handles; `evaluate.sh` and the
