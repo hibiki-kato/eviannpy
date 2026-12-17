@@ -10,6 +10,7 @@ from .driver import Driver, Stage, load_checkpoint, lock_workdir, nonempty
 from .heuristics import SNAP_MAX_DERIVED_INTRON
 from .io import fasta
 from .io.reads import load_manifest
+from .memory import limit_run
 from .stages import ab_initio, evidence, finalize, merge
 from .stages.common import EvidenceInputs, EvidenceMode, Inputs
 from .tools import Tools
@@ -24,6 +25,8 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("-c", "--cds", type=Path)
     result.add_argument("-t", "--threads", type=int, default=8)
     result.add_argument("-m", "--max-intron", type=int, default=1)
+    result.add_argument("--max-ram", type=int, metavar="GB",
+                        help="RAM limit for the run, tools included; 0 for none (default: what the system can spare now)")
     result.add_argument("-d", "--ploidy", type=int, default=2)
     result.add_argument("-s", "--swissprot", type=Path)
     result.add_argument("-f", "--functional", action="store_true")
@@ -206,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
     args = cli.parse_args(argv)
     if args.threads < 1 or args.min_prot < 1:
         cli.error("thread count and minimum protein length must be positive")
+    if args.max_ram is not None and args.max_ram < 0:
+        cli.error("--max-ram must not be negative")
     args.workdir = args.workdir.resolve()
     if args.checkpoint:
         args.checkpoint = args.checkpoint.resolve()
@@ -216,6 +221,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.tool_dir:
         args.tool_dir = args.tool_dir.resolve()
     try:
+        # The limit can replace this process, so a caller that passes argv gets it only on request.
+        if argv is None or args.max_ram is not None:
+            limit_run(args.max_ram, sys.argv[1:] if argv is None else argv)
         for source in (args.genome, args.proteins, args.rnaseq, args.est, args.cds,
                        args.mito_contigs, args.swissprot, args.extra):
             if source and not nonempty(source):

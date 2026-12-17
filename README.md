@@ -64,6 +64,22 @@ its FASTA exports. Supply `-c external_cds.gff3` to include external CDS
 evidence. eviannpy verifies the checkpoint and writes each stage's checksum
 marker after publishing its outputs.
 
+## RAM limit
+
+A run may use the RAM that is free when it starts, less 10% of the machine
+(at least 2 GB), so a large genome cannot take the machine down. Set another
+limit with `--max-ram 40` (GB), or none with `--max-ram 0`. An existing
+cgroup limit, such as a container's, is kept.
+
+With systemd 253 or later the limit covers the total of eviannpy and its
+tools. On other Linux hosts it applies to each process on its own. macOS has
+no limit.
+
+miniprot is retried with half the threads when it runs out of RAM. Any other
+tool stops the run; rerun the same command with a higher limit to resume.
+
+## More options
+
 Run `eviannpy --help` for the full evidence and output options. See
 [continuous integration](docs/ci.md) for the RefSeq F1 checks and baseline
 update procedure, and [CITATION.cff](CITATION.cff) for citation
