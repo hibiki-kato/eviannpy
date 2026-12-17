@@ -7,6 +7,7 @@ import sys
 
 from . import UPSTREAM_PIN, __version__
 from .driver import Driver, Stage, load_checkpoint, lock_workdir, nonempty
+from .heuristics import SNAP_MAX_DERIVED_INTRON
 from .io import fasta
 from .io.reads import load_manifest
 from .stages import ab_initio, evidence, finalize, merge
@@ -45,6 +46,11 @@ def _max_intron(genome: Path, requested: int, ploidy: int) -> int:
         return requested
     size = fasta.total_length(genome)
     return max(100_000, int(math.sqrt(size / 1000 / (ploidy if ploidy > 0 else 2) * 2) * 1000))
+
+
+def _genome_allows_snap(requested_intron: int, max_intron: int) -> bool:
+    """DAB: only an intron limit derived from the genome size switches SNAP off; one set with -m never does."""
+    return requested_intron > 1 or max_intron <= SNAP_MAX_DERIVED_INTRON
 
 
 def _outputs(config: Inputs, suffixes: str) -> dict[str, str]:
@@ -88,11 +94,15 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
         names |= evidence.required_tools(libraries, related)
     snap_tools = {"snap", "fathom", "forge", "gff3_to_zff.pl", "hmm-assembler.pl"}
     mode = _evidence_mode(args.cds, genome, proteins, checkpoint)
-    if mode is not None and mode.runs_snap:
+    max_intron = _max_intron(genome, args.max_intron, args.ploidy)
+    snap_allowed = _genome_allows_snap(args.max_intron, max_intron)
+    if not snap_allowed:
+        print(f"Genome too big (maximum intron {max_intron}): skipping ab initio gene finding", flush=True)
+    if mode is not None and mode.runs_snap and snap_allowed:
         names |= snap_tools
     versions = tools.preflight(names)
     options = {
-        "threads": args.threads, "max_intron": _max_intron(genome, args.max_intron, args.ploidy),
+        "threads": args.threads, "max_intron": max_intron,
         "min_prot": args.min_prot, "lnc_min_tpm": args.lncrnamintpm,
         "partial": args.partial, "tools": versions,
         "perl_hash_seed": tools.env["PERL_HASH_SEED"],
@@ -108,8 +118,9 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
     if mode is None:
         # Fresh protein alignments can be empty even when both inputs were supplied.
         mode = _evidence_mode(args.cds, genome, proteins, checkpoint)
-        if mode.runs_snap:
+        if mode.runs_snap and snap_allowed:
             driver = Driver(root, options | {"tools": versions | tools.preflight(snap_tools)})
+    runs_snap = mode.runs_snap and snap_allowed
     config = Inputs(*evidence_args, args.min_prot, args.lncrnamintpm, args.partial,
                     Path("mito-contigs.txt"), Path("input-external.gff3") if args.cds else None, mode)
     if config.mode is EvidenceMode.PROTEIN_ONLY:
@@ -133,7 +144,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
     if config.mode is EvidenceMode.EXTERNAL_CDS_ONLY:
         predicted = config.cds_proteins.name
         merge_outputs[predicted] = predicted
-    if config.mode.runs_snap:
+    if runs_snap:
         for suffix in ("k.gff", "u.gff"):
             name = config.file(suffix).name
             merge_outputs[name] = f".eviannpy/merge-{name}"
@@ -150,7 +161,7 @@ def _annotate(args: argparse.Namespace, genome: Path, proteins: Path | None,
     _stage(driver, "merge", partial(merge.run, config, tools), merged_inputs, merge_outputs,
            _outputs(config, "k.gff spliceFiltered.gtf palign.all.gff"))
 
-    if config.mode.runs_snap:
+    if runs_snap:
         snap_inputs = common | protein_input | {
             name: root / merge_outputs[name] for name in essentials
         }

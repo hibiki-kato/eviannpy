@@ -174,8 +174,8 @@ NC_003421.2  EviAnn  mRNA  60281  60849  .  -  .  ID=LOC_00000002-mRNA-1;Parent=
 
 | Attribute | Meaning |
 | --- | --- |
-| `evidence` | `complete`: transcript with protein support; `protein_only`: protein alignment without a transcript; `transcript_only`: ORF in a transcript without protein support |
-| `evidence_transcript_id` | `MSTRG_<id>:<libraries>:<TPM>`, or the protein alignment for `protein_only` |
+| `evidence` | `complete`: transcript with protein support, or a protein alignment that carries the CDS of another protein; `protein_only`: protein alignment with its own CDS and no transcript; `transcript_only`: ORF in a transcript without protein support |
+| `evidence_transcript_id` | `MSTRG_<id>:<libraries>:<TPM>`, or the protein alignment for a model built without a transcript |
 | `evidence_protein_id` | Supporting protein or external CDS, with its description |
 | `class` | gffcompare class of the transcript against the protein: `=` same introns, `k` contains it, `j` shares some introns, `m`/`n` retained intron |
 | `start_codon`, `stop_codon` | Codons at the CDS ends; lower case marks soft-masked genome |

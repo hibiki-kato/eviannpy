@@ -25,6 +25,7 @@ stages by upstream line range.
 | F2–F8 | Place the CDS, frame, stops, ends, length, weak matches | `integrate.combine.resolve_cds` | `TERMINAL_FLANK`, `MIN_ALIGNMENT_FRACTION`, `STRONG_MATCH_CLASSES` |
 | F9, F10 | Output order per locus, used proteins, repeated chains | `integrate.combine._coding_records` | `CODING_CLASSES` |
 | F10 | Proteins consumed by a transcript with an external CDS | `integrate.candidates.consumed_proteins`, `integrate.combine._retire_consumed_protein_only_models` | |
+| DAB | Skip SNAP for large genomes | `cli._genome_allows_snap` | `SNAP_MAX_DERIVED_INTRON` |
 | F12, F13 | lncRNA loci | `integrate.combine._noncoding_records` | `LNC_JUNCTION_DIVERSITY_MAX`, `LNC_MIN_SAMPLES` |
 
 ## Where eviannpy departs from the flow

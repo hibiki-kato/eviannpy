@@ -185,7 +185,9 @@ def _transcript_records(cds: ResolvedCds, parts: tuple, transcript: str, gene: s
     evidence_protein = model.chosen.reference_id.partition(":")[0]
     if evidence_protein in descriptions:
         evidence_protein += ":" + descriptions[evidence_protein]
-    evidence = "protein_only" if model.header.source == "EviAnnP" else "complete"
+    # A protein alignment used as a transcript is protein-only evidence only while it carries its own CDS.
+    own_cds = model.header.source == "EviAnnP" and evidence_transcript == model.chosen.reference_id
+    evidence = "protein_only" if own_cds else "complete"
     if is_transcript_cds(model.chosen.reference_id):
         evidence = "transcript_only"
     header = replace(model.header, kind="mRNA", source="EviAnn", start=min(model.header.start, cds.region.start),
@@ -225,10 +227,12 @@ def _coding_records(loci: dict[str, Locus], names: dict[str, str], descriptions:
     """F9-F10: per locus, StringTie models first, then protein-only, then external-only; within each = k j m n.
 
     A protein-only model is skipped when its protein is already used, and a protein-only or external model when
-    its CDS chain is already output. Every emitted model marks its protein used.
+    its CDS chain is already output. Every emitted model marks its protein used. ``from_proteins`` holds the IDs of
+    the emitted protein-only models, whatever their evidence label.
     """
     records = {}
     references = {}
+    from_proteins = set()
     used, chains = set(), set()
     for identity, locus in loci.items():
         if not locus.coding:
@@ -260,16 +264,18 @@ def _coding_records(loci: dict[str, Locus], names: dict[str, str], descriptions:
             transcript_id = f"{identity}-mRNA-{index}"
             original = names.get(model.transcript.id, model.transcript.id)
             references[transcript_id] = reference
+            if origin == "EviAnnP":
+                from_proteins.add(transcript_id)
             output.extend(_transcript_records(item, parts, transcript_id, identity, original, descriptions))
         if output:
             gene = _gene(first, identity, Interval(start, end), "protein_coding")
             key = _gene_key(gene)
             if key not in records or identity.startswith("XLOC"):
                 records[key] = [gene, *output]
-    return records, used, references
+    return records, used, references, from_proteins
 
 
-def _retire_consumed_protein_only_models(records: dict, references: dict[str, str],
+def _retire_consumed_protein_only_models(records: dict, references: dict[str, str], from_proteins: set[str],
                                          consumed: dict[str, frozenset[str]]) -> tuple[set[str], int]:
     """F10 for external CDSs: drop protein-only models whose protein an emitted transcript consumed.
 
@@ -279,7 +285,7 @@ def _retire_consumed_protein_only_models(records: dict, references: dict[str, st
     transcripts = [row.attrs for group in records.values() for row in group if row.kind == "mRNA"]
     used = set().union(*(consumed.get(a["evidence_transcript_id"], ()) for a in transcripts
                          if a["evidence"] == "complete"))
-    removed = {a["ID"] for a in transcripts if a["evidence"] == "protein_only"
+    removed = {a["ID"] for a in transcripts if a["ID"] in from_proteins
                and (a["evidence_transcript_id"] in used or references[a["ID"]] in used)}
     if not removed:
         return used, 0
@@ -403,10 +409,10 @@ def combine(alignments_path: Path, annotation: Path, genome_path: Path, mito_pat
             result = resolve_cds(model, references[model.chosen.reference_id], genome[seqid], seqid in mito,
                                  repairs.get(identity), donor, acceptor, partial, external)
         locus.coding.append((model, result))
-    coding, used, emitted_references = _coding_records(loci, names, _reference_names(proteins))
+    coding, used, emitted_references, from_proteins = _coding_records(loci, names, _reference_names(proteins))
     noncoding = list(_noncoding_records(loci, coding, names, proteins is not None, min_tpm))
     if consumed:
-        consumed_ids, count = _retire_consumed_protein_only_models(coding, emitted_references, consumed)
+        consumed_ids, count = _retire_consumed_protein_only_models(coding, emitted_references, from_proteins, consumed)
         used.update(consumed_ids)
         print(f"Suppressed {count} protein-only models supported by an emitted external-CDS transcript", flush=True)
     with coding_output.open("w") as output:
