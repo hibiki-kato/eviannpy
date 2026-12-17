@@ -1,16 +1,12 @@
-# EviAnn decision flow (upstream f39cb9b)
+# eviannpy biological decision flow
 
-What upstream EviAnn decides and why, at the level of the biological heuristics, read from `src/eviann.sh` and its
-helper scripts at f39cb9b (2026-12-05). Not a code map: one box is one decision a human designed, not one perl block.
-Numbers are the defaults. Stage names in the subgraph titles are the `*.success` markers.
+The biological processing and evidence-selection rules in the current Python implementation (updated 2026-12-17).
+Numbers are defaults. Blue diamonds branch on supplied evidence; white diamonds are decisions from the data.
+Grey boxes discard candidates. Node IDs map to linked Python functions in the [decision map](decision_map.md).
 
-Known bugs are marked **BUG** ([#6](https://github.com/alekseyzimin/eviann/issues/6),
-[#7](https://github.com/alekseyzimin/eviann/issues/7)). Blue diamonds are branches on what the user provided;
-white diamonds are decisions EviAnn makes from the data. Grey boxes drop something.
-
-Both bugs are fixed upstream. `8a105d7` fixes #6: a second gffcompare without external CDSs gives the transcript its
-protein match when the external match is not `=` or `k`. `c46cca8` fixes #7 by skipping the `EviAnnP` copy of a protein
-replaced by an external CDS. This chart still shows f39cb9b.
+The chart covers alignment, transcript assembly, CDS selection and repair, gene grouping, and annotation.
+Memory limits, scheduling, checkpoint/resume, downloads, and other execution controls are outside its scope.
+SNAP is shown as an optional biological step; execution eligibility is documented in the [stage map](stage_map.md).
 
 ```mermaid
 flowchart TD
@@ -51,7 +47,7 @@ subgraph TM["<span style='font-size:26px;font-weight:bold'>transcripts_merge: on
   ST & STL & STM & E2 --> J["Count splice junction reads over all samples"]
   J --> NS{"How many samples?"}
   NS -->|one| ONE["Use it as is<br/>(samples = 1, TPM kept)"]
-  NS -->|several| MG["Merge across samples (gffcompare)<br/>keep a transcript if seen in at least 10% of samples<br/>or max TPM at least 100<br/>its name records sample count and max TPM"]
+  NS -->|several| MG["Merge across samples (gffcompare)<br/>keep a transcript if seen in at least 10% of samples<br/>or max TPM at least 100<br/>choose the longest transcript ends per intron chain<br/>ties use the first sample; retain sample count and max TPM"]
 end
 
 %% ---------------- proteins ----------------
@@ -61,8 +57,7 @@ subgraph PA["<span style='font-size:26px;font-weight:bold'>protein2genome: prote
   DP -->|no| DC{"External CDSs given?"}
   DC -->|no| DSF{"Swiss-Prot file given (-s)?"}
   DSF -->|yes| SPU["Use Swiss-Prot as the protein evidence"]
-  DSF -->|no| SPD["Download Swiss-Prot from UniProt<br/>and use it as the protein evidence"]
-  SPD -->|download fails| ERR["Stop: download failed"]
+  DSF -->|no| SPD["Use the default Swiss-Prot protein evidence"]
   SPU & SPD --> PD
   PD --> PM["miniprot to genome<br/>k = 5 (6 if genome over 1 Gb), up to 20 hits"]
 end
@@ -91,9 +86,9 @@ subgraph MERGE["<span style='font-size:26px;font-weight:bold'>merge: transcripts
   CB2 --> RD["Readthrough transcripts: one transcript bridging two separate groups<br/>at a locus with more than 4 transcripts -> removed"]
 
   CB2 --> UP{"Unused protein alignments<br/>(no transcript)"}
-  UP --> UP1["Splice sites must pass the same threshold<br/>drop readthrough proteins"]
-  UP1 --> UP2["Need a start codon and a stop codon near the ends<br/>no in-frame stop"]
-  UP2 --> UP3["Score = 100 - (100 - similarity) / number of proteins with this intron chain<br/>(agreement between species raises it)<br/>floor: median - 5 (no floor if that is above 80)<br/>per locus keep the best and near ties;<br/>tie margin widens when protein-only loci are many vs complete models<br/>one per intron chain; externals always kept"]
+  UP --> UP1["Both junction score and 7-mer score must exceed the splice threshold<br/>drop readthrough proteins"]
+  UP1 --> UP2["Need a start codon and a stop codon near the ends<br/>gffread validity filter excludes in-frame stops"]
+  UP2 --> UP3["Score = 100 - (100 - similarity) / number of proteins with this intron chain<br/>(similarity = mean identity and similarity;<br/>duplicate-chain support raises the score)<br/>floor: median - 5 (no floor if that is above 80)<br/>per locus keep the best and near ties;<br/>tie margin widens when protein-only loci are many vs complete models<br/>one per intron chain; externals always kept"]
   UP3 --> BUP["Protein-only candidates"]
 
   CB2 --> UT{"Transcripts with no protein match (u)"}
@@ -104,7 +99,6 @@ subgraph MERGE["<span style='font-size:26px;font-weight:bold'>merge: transcripts
 
   X --> XC{"External CDSs given, and proteins too?"}
   XC -->|"no"| XCN["Nothing to add here"]
-  XC -->|"yes"| XC0["Ab initio step switched off"]
   XC -->|"yes"| XC1{"Does the external match something?"}
   XC1 -->|"same introns as, or inside, a complete model,<br/>a protein-only candidate, or a transcript"| XC2["Added as a CDS candidate"]
   XC1 -->|"overlaps no gene model"| XC3["Added as a CDS candidate<br/>and as a protein-only candidate"]
@@ -113,9 +107,10 @@ subgraph MERGE["<span style='font-size:26px;font-weight:bold'>merge: transcripts
 
   RD & BUP & JP & XC3 --> ALL["All transcripts:<br/>StringTie + protein-only + j proteins"]
   UCDS & XC2 & XC4 --> CDSALL["All CDS candidates:<br/>protein alignments + externals + ORF-derived"]
-  ALL & CDSALL --> C2["Match each transcript to ONE best CDS candidate (gffcompare)"]
+  ALL & CDSALL --> C2["Find the best CDS match (gffcompare)<br/>with external CDS evidence, also retain every trmap candidate<br/>and the best match without external CDSs"]
+  C2 --> C2S["Choose the CDS by the ordered evidence rules below<br/>record supporting proteins when an external CDS is chosen"]
 
-  C2 --> CF{"Is the match believable?"}
+  C2S --> CF{"Is the selected match believable?"}
   CF -->|"= k, or no coding match (u i y o x)"| BR
   CF -->|"j m n and the CDS stays within 300 bp of the transcript"| BR
   CF -->|"otherwise, incl. c (transcript is a fragment of the CDS)"| DROP0["Transcript dropped"]
@@ -127,33 +122,35 @@ end
 subgraph FIN["<span style='font-size:26px;font-weight:bold'>Final combine: decide each transcript</span>"]
   F0{"Best match class?"}
   F0 -->|"i y u o x"| NC["Non-coding candidate"]
-  F0 -->|"external, not = or k"| BUG6["Transcript dropped<br/>BUG #6: its protein match is lost"]
   F0 -->|"otherwise"| F1{"Redundant: contained in another transcript?"}
   F1 -->|"yes (except externals, and protein-only models<br/>inside a StringTie transcript)"| DROP1["Dropped"]
-  F1 -->|no| F2["Place CDS on the transcript"]
-  F2 --> F3{"CDS length a multiple of 3?"}
-  F3 -->|no| F3a["Use TransDecoder frame,<br/>else trim at the end with a valid start,<br/>else at the start with a valid stop, else drop"]
+  F1 -->|no| F2["Place the selected CDS or its repaired frame on the transcript"]
+  F2 --> F2X{"Is the transcript itself an external CDS model?"}
+  F2X -->|yes| F9
+  F2X -->|no| F3{"CDS length a multiple of 3?"}
+  F3 -->|no| F3a["Trim at the end with a valid start,<br/>else at the start with a valid stop, else drop"]
   F3 -->|yes| F4
   F3a --> F4["Cut at in-frame stops, keeping the frame"]
   F4 --> F5["Find start and stop codons within the transcript<br/>if not found and the CDS reaches the transcript end:<br/>extend the transcript into the genome up to 48 bp"]
   F5 --> F6{"CDS still at least 75% of the protein length?"}
-  F6 -->|no| F6a["Longest ORF in the TransDecoder frame,<br/>else drop"]
+  F6 -->|no| DROP4["Dropped"]
   F6 -->|yes| F7
-  F6a --> F7{"Start and stop both present?<br/>(--partial: at least one)"}
+  F7{"Start and stop both present?<br/>(--partial: at least one)"}
   F7 -->|no| DROP2["Dropped"]
   F7 -->|yes| F8{"Weak match (not = k j) and CDS changed<br/>and CDS under 75% of the transcript?"}
   F8 -->|yes| DROP3["Dropped"]
   F8 -->|no| F9["Output per locus: StringTie transcripts first, then protein-only models,<br/>then external-only models; within each = k j m n<br/>skip a protein-only model whose protein was already used<br/>skip a protein-only or external model whose CDS exons are already output"]
-  F9 --> F10["Mark the CDS's protein as used<br/>BUG #7: if an external replaced protein P,<br/>P is not marked and comes out again as protein-only"]
+  F9 --> F10["Mark selected references as used<br/>an emitted RNA transcript carrying an external CDS also consumes its supporting proteins<br/>remove their redundant protein-only models and shrink gene spans"]
+  F10 --> EV["Label evidence: protein_only only if a protein-derived model carries its own CDS<br/>transcript_only for an ORF-derived CDS; otherwise complete"]
   NC --> F12{"Non-coding locus"}
-  F12 --> F13["Only if no coding gene overlaps<br/>and junctions agree (distinct / total at most 0.66)<br/>and TPM at least lncRNA min (0) and at least 2 samples<br/>-> lncRNA"]
+  F12 --> F13["Only if no coding gene overlaps<br/>and junctions agree (distinct junctions / (junction count + 1) at most 0.66)<br/>and final StringTie models have TPM at least lncRNA min (0) and at least 2 samples<br/>-> lncRNA"]
 end
 
 %% ---------------- ab_initio ----------------
-subgraph AB["<span style='font-size:26px;font-weight:bold'>ab_initio (skipped when -c is given together with proteins, or for large genomes)</span>"]
-  F10 --> DAB{"Ab initio switched off?<br/>(-c with proteins, or the intron limit derived<br/>from the genome size is above 500 kb)"}
-  DAB -->|yes| L1
-  DAB -->|no| AB1["Train SNAP on the first isoform of complete models with class = or k"]
+subgraph AB["<span style='font-size:26px;font-weight:bold'>Optional ab initio gene prediction</span>"]
+  EV --> DAB{"Add SNAP-supported CDS candidates?"}
+  DAB -->|no| L1
+  DAB -->|yes| AB1["Train SNAP on the first isoform of complete models with class = or k"]
   AB1 --> AB2["Predict genes only around transcripts with no CDS<br/>(genome masked except 2 kb around them)"]
   AB2 --> AB3["Keep predictions that match a protein (=)<br/>or a transcript (= or k)"]
   AB3 --> DAB2{"Any kept?"}
@@ -165,7 +162,7 @@ end
 subgraph LOC["<span style='font-size:26px;font-weight:bold'>loci: genes</span>"]
   AB4 --> L1["Group transcripts into genes by CDS overlap<br/>(CDS ends shrunk by 8 bp so touching CDSs stay apart)"]
 end
-  F13 --> OUT
+  F13 --> L1
 
 subgraph PS["<span style='font-size:26px;font-weight:bold'>pseudo_detect: processed pseudogenes</span>"]
   L1 --> PS1{"Single-exon gene whose protein is at least 95% identical over at least 95% length<br/>to another multi-exon gene's protein?"}
@@ -176,35 +173,47 @@ end
 
 subgraph FN["<span style='font-size:26px;font-weight:bold'>functional (-f) and add_external (--extra)</span>"]
   PS2 --> DF{"Functional annotation requested?"}
-  DF -->|yes| DSP{"Swiss-Prot file given?"}
-  DSP -->|no| DL["Download Swiss-Prot from UniProt"]
-  DSP -->|yes| FN1
-  DL --> FN1["BLAST proteins to Swiss-Prot (e-value 1e-6)<br/>-> product names from the best hit"]
-  PS2 --> DX{"Extra GFF given?"}
-  DX -->|yes| FN2["Add its features to the annotation"]
+  DF -->|yes| FN1["BLAST proteins to Swiss-Prot (e-value 1e-6)<br/>-> product names from the best hit"]
+  DF -->|no| DX{"Extra GFF given?"}
+  FN1 --> DX
+  DX -->|yes| FN2["Add extra gene models unless they overlap an existing gene on the same strand"]
 end
 
-PS2 --> OUT["genome.pseudo_label.gff<br/>proteins.fasta, transcripts.fasta"]
+DX -->|no| OUT["Final gene annotation (GFF)<br/>protein and transcript sequences (FASTA)"]
+FN2 --> OUT
 
-classDef bug fill:#fdd,stroke:#c00,color:#600
-class BUG6,F10 bug
 classDef ask fill:#eef,stroke:#66c
-class DM,DMT,DE,DR,DP,DC,DSF,XC,DAB,DF,DSP,DX ask
+class DM,DMT,DE,DR,DP,DC,DSF,XC,DAB,DF,DX ask
 classDef drop fill:#eee,stroke:#999,color:#555
-class DROP0,DROP1,DROP2,DROP3,XC5,ERR drop
+class DROP0,DROP1,DROP2,DROP3,DROP4,XC5 drop
 ```
+
+## CDS selection with external evidence (C2S)
+
+Apply these rules in order; the first applicable rule wins. Without external CDS evidence, keep gffcompare's match.
+
+| Rule ID | Biological decision |
+| --- | --- |
+| CS1 | Keep the best match if it is a protein, transcript ORF, or SNAP CDS. |
+| CS2 | Keep the best external CDS if its class is `=` or `k`. |
+| CS3 | Otherwise use another external CDS with `=` or `k`, ranking exact matches, shared junctions, overlap, then ID. |
+| CS4 | Otherwise use the coding match found without external CDSs. |
+| CS5 | Otherwise use another coding candidate that is not external, ranked by class, shared junctions, overlap, then ID. |
+| CS6 | Otherwise retain the noncoding result found without external CDSs. |
+
+When an external CDS is chosen, record the supporting protein match and coding protein candidates with the same
+CDS chain as that match or the chosen external CDS. Suppress their protein-only copies only if the RNA transcript
+carrying that external CDS is actually emitted (F10).
 
 ## Notes
 
-- "Match to ONE best candidate" (gffcompare) appears twice; it is the root of both bugs. A transcript can only carry
-  the candidate gffcompare picked, so a rejected external leaves nothing (#6) and the replaced protein is forgotten
-  (#7). eviannpy keeps every candidate and the proteins that support each emitted transcript, so neither bug occurs.
-- `-c` together with proteins switches off the ab initio step. So does a genome whose derived maximum intron is above
-  500 kb (250 Mb at ploidy 2), unless `-m` sets the maximum intron.
-- Thresholds that adapt to the data: the splice-score threshold (99.9% of protein-supported transcripts pass) and the
-  protein-only score threshold (median - 5). Everything else is a fixed constant.
-- Other upstream bugs and the measured eviannpy differences: [upstream findings](upstream_findings.md),
-  [known differences](known_differences.md). Stage-to-module mapping: [stage map](stage_map.md). Box-to-function
-  mapping and how to change a rule: [decision map](decision_map.md).
-- Sources (upstream `src/`): `eviann.sh` 307-1164; `filter_by_score.pl`, `filter_by_local_abundance.pl`, `filter_by_class_code.pl`,
-  `detect_readthroughs.pl`, `filter_unused_proteins.pl`, `check_cds.pl`, `combine_gene_protein_gff.pl`.
+- External CDS evidence is tagged `EviAnnE`; protein-derived transcript candidates use `EviAnnP`.
+  CDS matching is taken from the selected reference; no special self-reference override is needed for
+  an `EviAnnP` transcript ending in `_EXTERNAL`.
+- Evidence labels (EV) describe the emitted model, not just its original source. The label is assigned during
+  record construction; EV groups that rule for readability rather than showing a separate execution pass.
+- Thresholds that adapt to the data include the splice-score threshold (99.9% of protein-supported transcripts
+  pass), Markov order, local abundance, and protein-only score thresholds and near-tie margins.
+- Historical upstream bugs and measured annotation differences: [upstream findings](upstream_findings.md),
+  [known differences](known_differences.md). Implementation entry points and constants for all chart nodes and
+  selection rules: [decision map](decision_map.md). Files and stage boundaries: [stage map](stage_map.md).
