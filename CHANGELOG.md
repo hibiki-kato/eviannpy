@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Multi-exon transcripts with the same intron chain have their ends averaged
+  only within one contig and strand. Upstream groups them by the chain alone,
+  so a transcript could take its ends from another contig and run past the
+  end of a short contig. In C. teleta that stopped upstream at the
+  pseudogene stage. S. pombe has no such chains, so its output does not change.
 - Runs have a RAM limit by default: the memory free at the start (all of it
   on macOS), less 10% of the machine. `--max-ram GB` sets it and
   `--max-ram 0` removes it. It covers the whole run, tools included. The
