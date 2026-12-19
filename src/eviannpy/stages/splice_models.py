@@ -232,11 +232,13 @@ def filter_transcripts(rows: Iterable[Feature], introns: int, scores_path: Path,
             continue
         boundaries = attrs["exons"].split("-")
         if len(boundaries) > 2:
-            grouped[tuple(boundaries[1:-1])].append((row, attrs, int(boundaries[0]), int(boundaries[-1])))
+            # upstream groups by the intron chain alone, so chains on different contigs or strands share ends
+            grouped[row.seqid, row.strand, tuple(boundaries[1:-1])].append(
+                (row, attrs, int(boundaries[0]), int(boundaries[-1])))
         elif (key := (row.seqid, row.strand, attrs["exons"])) not in seen:
             seen.add(key)
             yield row
-    for boundaries, records in grouped.items():
+    for (_, _, boundaries), records in grouped.items():
         first, attrs, _, _ = records[0]
         start = sum(record[2] for record in records) // len(records)
         end = sum(record[3] for record in records) // len(records)
