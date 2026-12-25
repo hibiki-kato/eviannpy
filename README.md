@@ -1,7 +1,7 @@
 # eviannpy
 
 An unofficial Python reimplementation of [EviAnn](https://github.com/alekseyzimin/eviann),
-built to be easy to read, debug, and extend. Based on upstream `83de07c`,
+built to be easy to read, debug, and extend. Based on upstream `fd33f15`,
 with annotation differences evaluated against RefSeq.
 
 [Measured differences](docs/known_differences.md) · [Upstream findings](docs/upstream_findings.md) ·
