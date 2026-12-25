@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Upstream pin moved from `83de07c` to `fd33f15`. The new commit removes a
+  branch that external CDSs never reach; eviannpy has no such branch, so its
+  output does not change.
 - Multi-exon transcripts with the same intron chain have their ends averaged
   only within one contig and strand. Upstream groups them by the chain alone,
   so a transcript could take its ends from another contig and run past the
