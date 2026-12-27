@@ -1,4 +1,4 @@
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from itertools import groupby
 from pathlib import Path
@@ -20,23 +20,23 @@ _SWISSPROT_URL = "https://ftp.uniprot.org/pub/databases/uniprot/knowledgebase/co
 def swissprot_reference(tools: Tools, root: Path, supplied: Path | None) -> Path:
     if supplied is not None:
         return supplied.resolve()
-    fasta = root / "uniprot_sprot.fasta"
-    if nonempty(fasta):
-        return fasta
+    database = root / "uniprot_sprot.fasta"
+    if nonempty(database):
+        return database
     try:
         with tempfile.TemporaryDirectory(prefix="swissprot.", dir=root) as staging:
             directory = Path(staging)
             tools.run("wget", _SWISSPROT_URL, cwd=directory)
             archive = directory / "uniprot_sprot.fasta.gz"
-            expanded = directory / fasta.name
+            expanded = directory / database.name
             with gzip.open(archive, "rb") as source, expanded.open("wb") as output:
                 shutil.copyfileobj(source, output)
             if not nonempty(expanded):
                 raise ValueError("Empty Swiss-Prot FASTA")
-            expanded.replace(fasta)
+            expanded.replace(database)
     except (OSError, EOFError, RuntimeError, ValueError) as error:
         raise RuntimeError("Downloading UniProt database failed, please obtain it manually") from error
-    return fasta
+    return database
 
 
 def loci(config: Inputs, tools: Tools) -> None:
@@ -75,6 +75,10 @@ class RegroupedGene:
 
 
 def reassign_loci(coding: Path, mapping: Path):
+    """Move the mRNAs named in ``mapping`` to their new gene, and write a gene line over each group.
+
+    ``coding`` comes from ``gffread -F``, which puts ID first and geneID next to last in an mRNA's attributes.
+    """
     assigned = {}
     for line in mapping.read_text().splitlines():
         locus, members = line.split()

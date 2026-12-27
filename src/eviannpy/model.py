@@ -25,6 +25,13 @@ def is_transcript_cds(identifier: str | None) -> bool:
     return bool(identifier) and identifier.startswith(TRANSCRIPT_CDS_PREFIX)
 
 
+def split_name(name: str) -> tuple[str, str, str]:
+    """The merge of the assemblies names a transcript ``id:samples:TPM``. A missing part is empty."""
+    identity, _, rest = name.partition(":")
+    samples, _, tpm = rest.partition(":")
+    return identity, samples, tpm
+
+
 class ModelSource(StrEnum):
     """What a transcript model was built from. The value is the model's GFF source column."""
 

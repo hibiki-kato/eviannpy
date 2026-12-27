@@ -4,7 +4,7 @@ from typing import Iterator
 
 from ..heuristics import NONCODING_CLASSES
 from ..io.annotation import Feature, read_features
-from ..model import Interval, ModelSource, Origin, reference_origin
+from ..model import Interval, ModelSource, Origin, reference_origin, split_name
 from .coding import ExonicCoordinates
 
 
@@ -124,8 +124,7 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
         reference, container = attrs.get("cmp_ref"), attrs.get("contained_in")
         locus = attrs.get("xloc", attrs.get("geneID", ""))
         transcript_name = names.get(tid, tid)
-        _, _, tags = transcript_name.partition(":")
-        tpm = _abundance(tags.partition(":")[2])
+        tpm = _abundance(split_name(transcript_name)[2])
         original = Interval(header.start, header.end)
         if code in NONCODING_CLASSES:
             if len(exons) == 1 and not (checking and last):

@@ -2,7 +2,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 import re
 
-from ..io.annotation import Feature, features, read_features, write_lines
+from ..io.annotation import features, read_features, write_lines
 from ..tools import Tools
 from . import readthrough, splice_models
 from .common import Inputs, compare, gffread, ids, write_bytes, write_ids

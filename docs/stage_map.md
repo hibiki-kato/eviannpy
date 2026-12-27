@@ -42,40 +42,13 @@ files whose checksums are stored in `merge.success`. With protein evidence
 and external CDS, or a genome above the size limit, SNAP is skipped and
 merge publishes directly at the run root.
 
-## Old port inventory
+## Comparing with upstream
 
-The reference checkout is `hibiki-kato/eviann-nf-py` at `a32278f`.
-**Yes** identifies an output match on the checked input or a byte-identical
-helper. **Approximate** identifies useful code that still needs comparison tests
-or changes. **Missing** identifies a gap in the old port. The Python port
-will use a function only after its comparison tests pass.
+Outputs are compared with upstream EviAnn at each stage boundary, and the final
+GFF on the applicable fixtures. New annotation differences are classified with
+the RefSeq rules and recorded in [`known_differences.md`](known_differences.md).
 
-| Planned stage | What the old port has | Reuse assessment for f39cb9b |
-| --- | --- | --- |
-| Driver and preflight | Nextflow workflow and configuration. `gff_ops.py` estimates maximum intron size. | **Missing** standalone CLI, native tool discovery and marker-based resume. The intron-size function is **approximate** pending an input/output comparison. |
-| `transcripts_assemble` | `rna_alignment.nf` and nf-core modules for indexing, short/long reads, BAM and mixed assembly. | **Approximate.** Check manifest dispatch, the related-species strand repair and repeat handling at 316–333, tool arguments and filenames. |
-| `transcripts_merge` | `MERGE_TISSUE_GTFS`, `JUNCTION_COUNTS` and `pipeline_ops.py` cover single/multi-sample merging and junction counts. | **Approximate.** Verify single-sample naming, the multi-sample support/TPM rule, and junction grouping and ordering against pinned outputs. |
-| `protein2genome_deduplicate` | `DEDUPLICATE_PROTEINS` and `gff_ops.py fasta-one`. | **Yes** for the S. pombe protein input. Running both deduplication paths produced identical SHA-256 digests. Check FASTA edge cases before copying. |
-| `protein2genome_align` | miniprot nf-core wrapper and Python `convert-miniprot-gff`. | **Approximate.** The old workflow can chunk miniprot input and derive a different command. Check the converter with the pinned flags and the empty-alignment path. |
-| `merge` | `combine_*.py`, `pipeline_ops.py`, `splice_sites.py`, `score_transcripts.py`, `check_cds.py`, and Nextflow workflows for ORF detection and repair. `external_cds.nf` prepares `-c` evidence early. | **Approximate.** First, second, and final combine passes have known differences. The old external-CDS flow lacks the pin’s late `externalk`/`externalt`/`externalu` path and current duplicate-CDS suppression. Validate filters, scores, and repair separately before reuse. |
-| `ab_initio` | No SNAP workflow. | **Missing.** Port training, masked predictions, `trmap` filtering and conditional recombine from lines 923–1022. |
-| `loci` | `REASSIGN_LOCI` and GFF helpers for CDS interval clustering and ID reassignment. | **Approximate.** Verify clustering boundaries, attribute handling, and feature IDs. |
-| `pseudo_detect` | `LABEL_PSEUDOGENES_AND_EXPORT_FASTA`, `gff_ops.py` and BLASTP. | **Approximate.** Compare grouped exon IDs, FASTA headers, and the labels and CDS features retained after filtering. |
-| `build` | Final `gffread` command in `LABEL_PSEUDOGENES_AND_EXPORT_FASTA`. | **Approximate.** The gffread argument pattern matches. Check both FASTAs with the pinned pseudogene GFF. |
-| `functional` | `FUNCTIONAL_ANNOTATION`, Swiss-Prot download and two Perl functional-note helpers. | **Approximate.** Both helpers are byte-identical to the pin. The workflow uses a different download URL and output handling to recheck. |
-| Cleanup | Nextflow task work directories and publishing rules. | **Missing.** Port the upstream cleanup and debug-file behavior in the driver. |
-| `add_external` | `ADD_EXTRA_FEATURES` invokes `add_features.pl` after functional annotation, when enabled. | **Approximate.** The helper is byte-identical. Verify output naming, marker gating and dependency invalidation. |
-
-## Python replacement milestones
-
-Each replacement compares its outputs with upstream main `f39cb9b` at the
-stage boundary and checks the final GFF on the applicable fixtures. Preserve
-the accepted #6/#7 behavior. Use the existing RefSeq rules to classify new
-annotation differences, fix regressions, and record the evidence in
-[`known_differences.md`](known_differences.md). Remove a packaged helper
-after its Python replacement passes those checks.
-
-The final integration retains the alignments from `trmap` in each
+The final combine of `merge` retains the alignments from `trmap` in each
 transcript's candidate list. gffcompare's preferred alignment preserves
 the upstream rank when it is eligible. External CDS candidates require
 class `=` or `k`. The selected alignment supplies the ORF-repair evidence,
@@ -83,27 +56,6 @@ and an emitted RNA model can also consume its supporting protein
 alignment. Coding checks work in transcript-oriented coordinates, then
 project the resolved CDS back to genomic exons. The same codon logic
 handles both strands and the mitochondrial stop set.
-
-| Bundled helper | Milestone | Replacement and verification |
-| --- | --- | --- |
-| `extract_utr_transcripts.pl` | 4 · CI | Emit UTR transcript groups from the first-pass coding models. Compare both strands and exon boundaries. |
-| `detect_readthrough_exons.pl` | 4 · CI | Identify UTR exons covered by the reference CDS. Compare the exon cuts and their owning transcripts. |
-| `remove_readthrough_exons.pl` | 4 · CI | Apply the cuts to oriented transcripts. Compare the trimmed models and IDs. |
-| `filter_by_class_code.pl` | 4 · CI | Filter match records using the existing class and extent rules. Compare admitted IDs in each merge pass. |
-| `filter_by_local_abundance.pl` | 4 · CI | Apply locus abundance rules. Compare the set of retained transcript IDs. |
-| `detect_readthroughs.pl` | 4 · CI | Check clustered transcript/CDS spans for readthrough models. Compare the exclusion sets. |
-| `add_cds_to_gff.pl` | 4 · CI | Map transcript-oriented TransDecoder CDSs to genomic exons. Compare phase, endpoints, and both strands. |
-| `reassign_transcripts.pl` | 4 · CI | Reassign coding loci and parent IDs. Compare gene membership and key attributes. |
-| `compute_junction_scores_bed.pl` | 5 · Dmel validation | Count positional 1-, 2-, and 3-mers with NumPy and preserve sparse 7-mer weights. Compare PWM values, rounding, and run time. |
-| `score_transcripts_with_hmms.pl` | 5 · Dmel validation | Use NumPy for strand-oriented window extraction and vectorized Markov table lookups. Compare score columns, thresholds, retained transcripts, and wall time. |
-| `filter_by_score.pl` | 5 · Dmel validation | Apply the pinned score quantile and terminal averaging in Python. Compare the cutoff, rounding, and filtered GTF. |
-| `mask_fasta_file.pl` | 5 · Dmel validation | Mask the complement of the retained intervals using sequence slices. Compare the masked FASTA and SNAP-supported models. |
-| `check_cds.pl` | 6 · Integration | Reuse the strand-oriented coordinate and translation routines to partition repair inputs. Compare good and broken CDS sets and the stable TransDecoder inputs. |
-| `filter_unused_proteins.pl` | 6 · Integration | Express protein-only eligibility and selection on the CDS candidate model. Compare admitted alignments and final protein-only models. |
-| `combine_gene_protein_gff.pl` | 6 · Integration | Port the coding kernel to the candidate list with one strand-oriented start/stop routine and separate selection and suppression. Compare S. pombe and Dmel with and without `-c`, including the accepted #6/#7 changes. |
-| `my_maker_functional_gff` | 7 · Distribution | Apply Swiss-Prot notes to GFF models. Compare annotations on a fixed protein and hit fixture. |
-| `my_maker_functional_fasta` | 7 · Distribution | Apply the same functional notes to FASTA headers. Compare IDs, note text, and sequence bytes. |
-| `add_features.pl` | 7 · Distribution | Import extra gene models with the existing strand-aware overlap rule. Compare admitted features and final GFF. |
 
 ## Upstream file mappings for the watcher
 

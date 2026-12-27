@@ -32,7 +32,7 @@ def _predict(
 
 
 def transcript_only_cds(config: Inputs, tools: Tools, noncoding: Path) -> Path:
-    """UT, TD: predict CDSs on the transcripts that matched no protein."""
+    """Predict CDSs on the transcripts that matched no protein."""
     f = config.file
     output = Path("transcript-cds.gff")
     if not nonempty(noncoding):

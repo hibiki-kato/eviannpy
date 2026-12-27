@@ -8,7 +8,7 @@ import numpy as np
 
 from ..io.annotation import Feature, read_features
 from ..io.reads import fasta_sequences
-from ..model import ModelSource
+from ..model import ModelSource, split_name
 
 
 _WINDOWS = {"Donor": 16, "Acceptor": 30}
@@ -227,8 +227,8 @@ def filter_transcripts(rows: Iterable[Feature], introns: int, scores_path: Path,
     seen = set()
     for row, attrs in records:
         identity = attrs["ID"]
-        name, _, info = identity.partition(":")
-        samples = int(info.partition(":")[0] or "0")
+        name, sample_count, _ = split_name(identity)
+        samples = int(sample_count or 0)
         value = 30 if name.startswith("REFSTRG") else scores.get(identity, 30)
         value += (samples if samples > 1 else 0) + (30 if identity in exact else 0)
         if value <= threshold:
@@ -241,13 +241,14 @@ def filter_transcripts(rows: Iterable[Feature], introns: int, scores_path: Path,
         elif (key := (row.seqid, row.strand, attrs["exons"])) not in seen:
             seen.add(key)
             yield row
-    for (_, _, boundaries), records in grouped.items():
-        first, attrs, _, _ = records[0]
-        start = sum(record[2] for record in records) // len(records)
-        end = sum(record[3] for record in records) // len(records)
-        exons = "-".join((str(start), *boundaries, str(end)))
+    # Transcripts with the same intron chain become one, with the mean of their ends.
+    for (_, _, introns), copies in grouped.items():
+        first, attrs, _, _ = copies[0]
+        start = sum(copy[2] for copy in copies) // len(copies)
+        end = sum(copy[3] for copy in copies) // len(copies)
+        exons = "-".join((str(start), *introns, str(end)))
         yield replace(first, kind="transcript", start=start, end=end, score=".", phase=".").with_gff_attributes(
-            ID=attrs["ID"], exonCount=str(len(",".join(boundaries).split(","))), exons=exons, geneID=attrs["geneID"],
+            ID=attrs["ID"], exonCount=str(len(",".join(introns).split(","))), exons=exons, geneID=attrs["geneID"],
         )
 
 

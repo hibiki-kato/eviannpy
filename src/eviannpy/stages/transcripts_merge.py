@@ -6,10 +6,10 @@ from itertools import groupby, pairwise
 from pathlib import Path
 import re
 
-from ..io.annotation import Feature, read_features
+from ..io.annotation import Feature, read_features, write_lines
 from ..io.reads import fasta_sequences
 from ..tools import SORT_ENV, Tools
-from .common import EvidenceInputs, write_lines
+from .common import EvidenceInputs
 
 
 _CIGAR = re.compile(r"(\d+)([A-Z=])")
