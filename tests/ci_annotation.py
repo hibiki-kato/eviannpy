@@ -1,7 +1,7 @@
 """Run eviannpy on S. pombe and check the pinned RefSeq F1 baseline."""
 
 from argparse import ArgumentParser
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import gzip
 import json
 import os
@@ -38,6 +38,7 @@ class Scenario:
     functional: bool = False
     swissprot: bool = False
     error: tuple[int, str] | None = None
+    repeat: bool = False  # run again with another thread count and require identical files
 
 
 SCENARIOS = (
@@ -46,10 +47,10 @@ SCENARIOS = (
     Scenario("front-small", "core"),
     Scenario("reads-proteins-cds", "core", rna="single_sample", cds=True),
     Scenario("related-transcripts", "rna", rna=None, related=True),
-    Scenario("reads-and-related", "rna", rna="single_sample", related=True),
+    Scenario("reads-and-related", "rna", rna="single_sample", related=True, repeat=True),
     Scenario("single-sample", "rna", rna="single_sample"),
     Scenario("isoseq", "rna", rna="isoseq"),
-    Scenario("mix", "rna", rna="mix"),
+    Scenario("mix", "rna", rna="mix", repeat=True),
     Scenario("external-cds-only", "options", rna="single_sample", proteins=False, cds=True),
     Scenario("related-cds-only", "options", rna=None, proteins=False, cds=True, related=True),
     Scenario("swissprot-proteins", "options", rna="single_sample", proteins=False, swissprot=True),
@@ -221,6 +222,23 @@ def _score(work: Path, annotation: Path, fixtures: Fixtures, env: dict[str, str]
         raise ValueError(f"{error}. See {log}") from error
 
 
+def _published(work: Path) -> dict[str, str]:
+    """Checksums of the annotation and evidence files. BAM headers and logs record command lines, so they are left out."""
+    return {path.name: sha256_file(path) for path in sorted(work.iterdir())
+            if path.suffix in {".gff", ".gtf", ".bed", ".fasta", ".pwm", ".uniq"}}
+
+
+def _check_repeat(root: Path, scenario: Scenario, fixtures: Fixtures, threads: int) -> None:
+    again = replace(scenario, name=f"{scenario.name}-repeat")
+    other = threads + 3
+    _run(root, again, fixtures, other)
+    first, second = _published(root / scenario.name), _published(root / again.name)
+    different = sorted(name for name in first.keys() | second.keys() if first.get(name) != second.get(name))
+    if different:
+        raise RuntimeError(f"{scenario.name}: {threads} and {other} threads give different {', '.join(different)}")
+    print(f"{scenario.name}: {len(first)} files identical with {threads} and {other} threads", flush=True)
+
+
 def _run(root: Path, scenario: Scenario, fixtures: Fixtures, threads: int) -> dict:
     work = root / scenario.name
     work.mkdir()
@@ -377,6 +395,9 @@ def main() -> int:
         root.mkdir(parents=True)
         fixtures = _prepare(root, selected)
         results = {scenario.name: _run(root, scenario, fixtures, args.threads) for scenario in selected}
+        for scenario in selected:
+            if scenario.repeat:
+                _check_repeat(root, scenario, fixtures, args.threads)
         result_file.write_text(json.dumps(results, indent=2) + "\n")
     if results.keys() != {scenario.name for scenario in selected}:
         raise ValueError("Result scenarios do not match the selected suite")

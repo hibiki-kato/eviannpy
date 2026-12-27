@@ -37,7 +37,7 @@ subgraph TA["<span style='font-size:26px;font-weight:bold'>transcripts_assemble:
   DR -->|yes| RT{"Read type, per sample?"}
   RT -->|short reads| H["HISAT2, introns 20 bp to max"]
   RT -->|long reads| LR["minimap2 spliced (Iso-seq / ONT)"]
-  H --> ST["StringTie per sample<br/>drop transcripts with TPM and FPKM both at or below min TPM (0)"]
+  H --> ST["StringTie per sample<br/>drop transcripts with TPM and FPKM both at or below min TPM (0)<br/>number loci by position"]
   LR --> STL["StringTie long-read mode"]
   RT -->|short + long, same sample| STM["HISAT2 + minimap2<br/>StringTie mixed mode"]
 end
