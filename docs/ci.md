@@ -24,7 +24,9 @@ existing read fixtures. It aligns the BAM inputs single-threaded, sorts
 them by coordinate, and removes program headers that contain staging paths.
 The rna job runs `reads-and-related` and `mix` a second time with three more
 threads and fails unless every GFF, GTF, BED, FASTA, and splice-model file is
-identical. The two download-path tests use a local `wget` mock. The functional test
+identical. The two checkpoint runs use `--debug`, so a missing debug file fails
+them. The functional test repeats its command and fails if any stage runs
+again. The two download-path tests use a local `wget` mock. The functional test
 provides a small Swiss-Prot subset. The
 missing-coding-input test expects status 1 and the download failure message.
 The missing-transcript-input test expects status 2 and the missing RNA/EST
