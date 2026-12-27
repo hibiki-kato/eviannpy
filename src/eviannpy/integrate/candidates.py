@@ -16,7 +16,27 @@ from pathlib import Path
 
 from ..heuristics import CODING_CLASSES, EXTERNAL_ACCEPTED_CLASSES
 from ..io.annotation import Feature, read_features, write_lines
-from ..model import CdsCandidate, Interval, ModelSource, Origin, Transcript, is_external, is_transcript_cds, reference_origin
+from ..model import Interval, ModelSource, Origin, is_external, is_transcript_cds, reference_origin
+
+
+@dataclass(frozen=True)
+class CdsCandidate:
+    """A CDS that overlaps a transcript, from trmap."""
+
+    reference_id: str
+    origin: Origin
+    class_code: str
+    chain: tuple[Interval, ...]
+    shared_junctions: int
+    overlap: int
+
+
+@dataclass(frozen=True)
+class Transcript:
+    """A transcript and every CDS it could carry."""
+
+    id: str
+    candidates: tuple[CdsCandidate, ...]
 
 
 @dataclass(frozen=True)
@@ -150,7 +170,7 @@ def read_candidates(path: Path) -> dict[str, Transcript]:
     def save_group():
         previous = transcripts.get(tid)
         if previous is None:
-            transcripts[tid] = Transcript(tid, seqid, strand, "", exons, None, tuple(candidates))
+            transcripts[tid] = Transcript(tid, tuple(candidates))
         else:
             pool = {candidate.reference_id: candidate for candidate in candidates}
             pool.update((candidate.reference_id, candidate) for candidate in previous.candidates)
@@ -161,8 +181,7 @@ def read_candidates(path: Path) -> dict[str, Transcript]:
             if line.startswith(">"):
                 if tid is not None:
                     save_group()
-                tid, location, strand, blocks = line[1:].split()
-                seqid = location.rsplit(":", 1)[0]
+                tid, _, _, blocks = line[1:].split()
                 exons = _chain(blocks)
                 junctions = _junctions(exons)
                 candidates = []
@@ -180,11 +199,10 @@ def read_candidates(path: Path) -> dict[str, Transcript]:
 def apply_candidates(
     annotated: Path, nonexternal: Path, matches: Path, names: dict[str, str],
     output: Path,
-) -> tuple[dict[str, Transcript], dict[str, frozenset[str]]]:
+) -> dict[str, frozenset[str]]:
     """Rewrite the external best matches in a gffcompare result with ``select``.
 
-    Returns the candidate pools and, for each StringTie transcript (by original name) that keeps an external CDS,
-    the proteins it consumes.
+    Returns, for each StringTie transcript (by original name) that keeps an external CDS, the proteins it consumes.
     """
     transcripts = read_candidates(matches)
     without_externals = {
@@ -201,8 +219,7 @@ def apply_candidates(
                 yield row
                 continue
             tid = attrs.get("transcript_id")
-            transcript = transcripts.get(tid, Transcript(tid, row.seqid, row.strand, row.source, (), None, ()))
-            transcript = replace(transcript, source=row.source)
+            transcript = transcripts.get(tid, Transcript(tid, ()))
             best = Match(attrs["cmp_ref"], attrs["class_code"])
             selection = select(transcript, best, without_externals.get(tid, NO_MATCH))
             if selection.consumed and row.source == ModelSource.ASSEMBLED:
@@ -213,7 +230,7 @@ def apply_candidates(
             yield _with_match(row, selection.match)
 
     write_lines(output, selected_rows())
-    return transcripts, consumed
+    return consumed
 
 
 def _with_match(row: Feature, match: Match) -> Feature:

@@ -4,7 +4,7 @@ from typing import Iterator
 
 from ..heuristics import NONCODING_CLASSES
 from ..io.annotation import Feature, read_features
-from ..model import CdsCandidate, Interval, Transcript, ModelSource, reference_origin
+from ..model import Interval, ModelSource, Origin, reference_origin
 from .coding import ExonicCoordinates
 
 
@@ -23,14 +23,26 @@ class Alignment:
 
 
 @dataclass(frozen=True)
+class ChosenCds:
+    """The CDS alignment a transcript is to carry, and how the two match."""
+
+    reference_id: str
+    origin: Origin
+    class_code: str
+
+
+@dataclass(frozen=True)
 class Model:
-    transcript: Transcript
+    """A transcript as gffcompare annotated it, before its CDS is placed."""
+
+    id: str
     header: Feature
     exons: tuple[Feature, ...]
-    locus: str
-    chosen: CdsCandidate | None
-    original_span: Interval
+    locus: str  # gffcompare's locus (XLOC)
+    chosen: ChosenCds | None  # None for a noncoding model
+    original_span: Interval  # before the exons were fitted to the CDS
     contained_in: str | None
+    tpm: float | None
 
     @property
     def source(self) -> ModelSource:
@@ -103,8 +115,7 @@ def fit_exons(exons: tuple[Feature, ...], alignment: Alignment, last: bool) -> t
 
 
 def annotated_models(path: Path, references: dict[str, Alignment], *, names: dict[str, str],
-                     pools: dict[str, Transcript] | None = None, checking: bool = False) -> Iterator[Model]:
-    pools = pools or {}
+                     checking: bool = False) -> Iterator[Model]:
     for header, exons, last in _groups(path, {"transcript"}, {"exon"}):
         if not exons:
             continue
@@ -115,31 +126,20 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
         transcript_name = names.get(tid, tid)
         _, _, tags = transcript_name.partition(":")
         tpm = _abundance(tags.partition(":")[2])
-        candidate_list = pools[tid].candidates if tid in pools else ()
-        transcript = Transcript(tid, header.seqid, header.strand, header.source,
-                                tuple(Interval(e.start, e.end) for e in exons), tpm, candidate_list)
         original = Interval(header.start, header.end)
         if code in NONCODING_CLASSES:
-            if len(exons) > 1 or checking and last:
-                yield Model(transcript, header, exons, locus, None, original, container)
-            else:
-                yield Model(transcript, header, (), locus, None, original, container)
+            if len(exons) == 1 and not (checking and last):
+                exons = ()
+            yield Model(tid, header, exons, locus, None, original, container, tpm)
             continue
         if reference not in references:
             raise ValueError(f"Missing protein alignment {reference} for {tid}")
         alignment = references[reference]
-        chain = tuple(Interval(part.start, part.end) for part in alignment.cds)
-        origin = reference_origin(reference, alignment.header.source)
-        selected = next((candidate for candidate in candidate_list if candidate.reference_id == reference), None)
-        if selected is None:
-            selected = CdsCandidate(reference, origin, code, chain, 0, 0)
-            transcript = replace(transcript, candidates=(*candidate_list, selected))
-        else:
-            selected = replace(selected, class_code=code, origin=origin)
+        chosen = ChosenCds(reference, reference_origin(reference, alignment.header.source), code)
         exons = fit_exons(exons, alignment, last)
         if not last:
             header = replace(header, start=exons[0].start, end=exons[-1].end)
-        yield Model(transcript, header, exons, locus, selected, original, container)
+        yield Model(tid, header, exons, locus, chosen, original, container, tpm)
 
 
 def _abundance(value: str) -> float | None:

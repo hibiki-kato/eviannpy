@@ -23,7 +23,10 @@ OUTPUT_ORDER = (ModelSource.ASSEMBLED, ModelSource.PROTEIN, ModelSource.EXTERNAL
 
 
 @dataclass
-class Locus:
+class LocusModels:
+    """All models gffcompare put in one locus (XLOC), before any is selected. A coding model comes with its placed CDS,
+    or None when it was rejected."""
+
     id: str
     coding: list[tuple[Model, ResolvedCds | None]] = field(default_factory=list)
     noncoding: list[Model] = field(default_factory=list)
@@ -63,6 +66,8 @@ class CodingModel:
 
 @dataclass(frozen=True)
 class CodingGene:
+    """The models of one locus that are written, and the gene line above them."""
+
     id: str
     first: Feature  # the locus's first model, written or not; the gene line copies its contig and strand
     span: Interval
@@ -87,7 +92,8 @@ def may_be_written(model: Model) -> bool:
             and not is_redundant(model))
 
 
-def select_coding_genes(loci: dict[str, Locus], names: dict[str, str]) -> tuple[dict[tuple, CodingGene], set[str]]:
+def select_coding_genes(loci: dict[str, LocusModels],
+                        names: dict[str, str]) -> tuple[dict[tuple, CodingGene], set[str]]:
     """Per locus, StringTie models first, then protein-only, then external-only; within each = k j m n.
 
     A protein-only model is skipped when its protein is already used, and a protein-only or external model when
@@ -104,7 +110,7 @@ def select_coding_genes(loci: dict[str, Locus], names: dict[str, str]) -> tuple[
         placed = (cds for _, cds in locus.coding if cds is not None)
         for cds in sorted(placed, key=lambda cds: (OUTPUT_ORDER.index(cds.model.source),
                                                    CODING_CLASSES.index(cds.model.chosen.class_code))):
-            tid = cds.model.transcript.id
+            tid = cds.model.id
             model = CodingModel(f"{identity}-mRNA-{len(models) + 1}", cds, names.get(tid, tid))
             if model.source is ModelSource.PROTEIN and model.reference in used:
                 continue

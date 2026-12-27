@@ -66,7 +66,7 @@ def run(config: Inputs, tools: Tools) -> None:
     snap_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, prediction)
     supplied_proteins = config.cds_proteins if config.mode is EvidenceMode.EXTERNAL_CDS_ONLY else config.proteins
     proteins = write_bytes(Path("proteins-with-snap.faa"), supplied_proteins.read_bytes() + snap_proteins)
-    final_combine(config, tools, transcripts=f("all.combined.gtf"), alignments=alignments, annotation=annotated,
+    final_combine(config, transcripts=f("all.combined.gtf"), alignments=alignments, annotation=annotated,
                   proteins=proteins, coding_model=f("coding.pwm"), repaired_cds=f("fixed_cds.txt"))
 
 

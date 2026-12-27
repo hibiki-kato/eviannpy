@@ -22,11 +22,11 @@ import numpy as np
 from ..heuristics import LNC_JUNCTION_DIVERSITY_MAX, LNC_MIN_SAMPLES
 from ..io.annotation import Feature, write_lines
 from ..io.reads import fasta_sequences
-from ..model import Interval, ModelSource, Transcript, is_assembled
+from ..model import Interval, ModelSource, is_assembled
 from .annotations import Alignment, alignments, annotated_models
 from .placement import resolve_cds
 from .records import children, gene_record, gene_records
-from .selection import (CodingGene, Locus, drop_consumed_protein_models, may_be_written, output_key,
+from .selection import (CodingGene, LocusModels, drop_consumed_protein_models, may_be_written, output_key,
                         select_coding_genes)
 
 
@@ -48,7 +48,6 @@ class CombineInputs:
     proteins: Path | None = None
     partial: bool = False
     min_tpm: float = 0.0
-    pools: dict[str, Transcript] = field(default_factory=dict)
     consumed: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
@@ -120,7 +119,7 @@ def _endpoint_overlap(index: dict, seqid: str, start: int, end: int) -> bool:
     return False
 
 
-def _noncoding_records(loci: dict[str, Locus], coding: dict[tuple, CodingGene], names: dict[str, str],
+def _noncoding_records(loci: dict[str, LocusModels], coding: dict[tuple, CodingGene], names: dict[str, str],
                        final: bool, min_tpm: float) -> Iterator[Feature]:
     """A non-coding locus becomes lncRNA when no coding gene overlaps it, its junctions agree and, in the
     final pass, each StringTie transcript has enough TPM and samples."""
@@ -151,10 +150,10 @@ def _noncoding_records(loci: dict[str, Locus], coding: dict[tuple, CodingGene], 
         for model in members:
             if model.contained_in is not None:
                 continue
-            name = names.get(model.transcript.id, model.transcript.id)
+            name = names.get(model.id, model.id)
             if final and is_assembled(name):
                 library_count = name.partition(":")[2].partition(":")[0]
-                if (model.transcript.tpm or 0) < min_tpm or int(library_count or 0) < LNC_MIN_SAMPLES:
+                if (model.tpm or 0) < min_tpm or int(library_count or 0) < LNC_MIN_SAMPLES:
                     continue
             count += 1
             txid = f"{identity}-mRNA-{count}"
@@ -185,9 +184,9 @@ def combine(inputs: CombineInputs, output: Annotation) -> Annotation:
     donor, acceptor = _splice_weights(inputs.coding_model)
     repairs = _repaired_frames(inputs.repaired_cds)
     # Group the models by locus and resolve each coding model's CDS.
-    loci: dict[str, Locus] = {}
-    for model in annotated_models(inputs.annotation, references, names=names, pools=inputs.pools):
-        locus = loci.setdefault(model.locus, Locus(model.locus))
+    loci: dict[str, LocusModels] = {}
+    for model in annotated_models(inputs.annotation, references, names=names):
+        locus = loci.setdefault(model.locus, LocusModels(model.locus))
         if model.chosen is None:
             locus.noncoding.append(model)
             continue
@@ -195,7 +194,7 @@ def combine(inputs: CombineInputs, output: Annotation) -> Annotation:
         if may_be_written(model):
             seqid = model.header.seqid
             cds = resolve_cds(model, references[model.chosen.reference_id], genome[seqid], seqid in mito,
-                              repairs.get(model.transcript.id), donor, acceptor, inputs.partial)
+                              repairs.get(model.id), donor, acceptor, inputs.partial)
         locus.coding.append((model, cds))
     genes, used = select_coding_genes(loci, names)
     # lncRNAs are checked against the genes before any is dropped for a consumed protein, as upstream does.

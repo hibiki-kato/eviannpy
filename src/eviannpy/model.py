@@ -66,24 +66,3 @@ class Interval:
         if strand == "-":
             return -self.end, -self.start
         return self.start, self.end
-
-
-@dataclass(frozen=True)
-class CdsCandidate:
-    reference_id: str
-    origin: Origin
-    class_code: str
-    chain: tuple[Interval, ...]
-    shared_junctions: int
-    overlap: int
-
-
-@dataclass(frozen=True)
-class Transcript:
-    id: str
-    seqid: str
-    strand: str
-    source: str
-    exons: tuple[Interval, ...]
-    tpm: float | None
-    candidates: tuple[CdsCandidate, ...]

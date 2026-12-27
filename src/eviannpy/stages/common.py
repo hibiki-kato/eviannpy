@@ -2,10 +2,8 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
 
-from ..integrate.candidates import read_candidates
 from ..integrate.combine import Annotation, CombineInputs, combine
 from ..io.annotation import read_features, write_lines
-from ..model import Transcript
 from ..tools import Tools
 
 
@@ -96,20 +94,15 @@ def combine_pass(config: Inputs, name: str, alignments: Path, annotation: Path,
 
 
 def final_combine(
-    config: Inputs, tools: Tools, *, transcripts: Path, alignments: Path, annotation: Path, proteins: Path,
-    coding_model: Path, repaired_cds: Path,
-    pools: dict[str, Transcript] | None = None, consumed: dict[str, frozenset[str]] | None = None,
+    config: Inputs, *, transcripts: Path, alignments: Path, annotation: Path, proteins: Path,
+    coding_model: Path, repaired_cds: Path, consumed: dict[str, frozenset[str]] | None = None,
 ) -> None:
     """The combine pass that writes the stage's ``k.gff`` (coding) and ``u.gff`` (noncoding)."""
-    if not pools:
-        matches = Path("cds-candidates.trmap")
-        tools.run("trmap", alignments, annotation, stdout=matches)
-        pools = read_candidates(matches)
     names = names_table(transcripts, Path("original-names.txt"))
     result = combine(CombineInputs(
         alignments, annotation, config.genome, config.mito, coding_model, repaired_cds,
         names=dict(line.split() for line in names.read_text().splitlines()), proteins=proteins,
-        partial=config.partial, min_tpm=config.lnc_min_tpm, pools=pools, consumed=consumed or {},
+        partial=config.partial, min_tpm=config.lnc_min_tpm, consumed=consumed or {},
     ), Annotation(Path("final.coding.gff"), Path("final.noncoding.gff"), Path("final.unused-proteins.gff")))
     # In ab_initio these names are links to the merge stage's files: replace the links, do not write through them.
     result.coding.replace(config.file("k.gff"))

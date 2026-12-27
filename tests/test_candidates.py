@@ -1,14 +1,15 @@
 from eviannpy.integrate.candidates import (
-    NO_MATCH, SELECTION_RULES, Match, Selection, keep_accepted_external, read_candidates, select,
+    NO_MATCH, SELECTION_RULES, CdsCandidate, Match, Selection, Transcript,
+    keep_accepted_external, read_candidates, select,
 )
-from eviannpy.model import CdsCandidate, Interval, Origin, Transcript, reference_origin
+from eviannpy.model import Interval, Origin, reference_origin
 
 
 CHAIN = (Interval(10, 20), Interval(30, 40))
 
 
 def _transcript(*candidates):
-    return Transcript("transcript", "contig", "+", "StringTie", CHAIN, 2, candidates)
+    return Transcript("transcript", candidates)
 
 
 def test_external_selection_keeps_protein_support():

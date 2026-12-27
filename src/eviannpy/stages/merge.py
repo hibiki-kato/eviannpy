@@ -83,15 +83,15 @@ def run(config: Inputs, tools: Tools) -> None:
                                  gffread(tools, *evidence.with_transcript_cds(evidence.alignments)))
     all_hits = compare(tools, all_alignments, all_transcripts, f("protref.all"))
     formatted = _class_filter(tools, all_alignments, all_hits, f("protref.all.annotated.class.gff"))
-    candidate_alignments, pools, consumed = all_alignments, {}, {}
+    candidate_alignments, consumed = all_alignments, {}
     if config.mode is EvidenceMode.PROTEIN_AND_EXTERNAL_CDS:
-        candidate_alignments, formatted, pools, consumed = _select_with_external_cds(
+        candidate_alignments, formatted, consumed = _select_with_external_cds(
             config, tools, native, evidence, all_transcripts, all_hits)
     repaired_cds = repair_broken_cds(config, tools, candidate_alignments, formatted, evidence.proteins,
                                      transcript_cds=native.transcript_cds)
-    final_combine(config, tools, transcripts=all_transcripts, alignments=candidate_alignments, annotation=formatted,
+    final_combine(config, transcripts=all_transcripts, alignments=candidate_alignments, annotation=formatted,
                   proteins=evidence.proteins, coding_model=models.coding, repaired_cds=repaired_cds,
-                  pools=pools, consumed=consumed)
+                  consumed=consumed)
     _publish(config, evidence)
 
 
@@ -107,8 +107,8 @@ def _select_with_external_cds(config: Inputs, tools: Tools, native: CdsEvidence,
     """With external CDSs, choose each transcript's CDS with ``integrate.candidates.select``.
 
     Needs the gffcompare best match with externals (``all_hits``), the best match without them (from ``native``),
-    and every candidate trmap finds. Returns the candidate alignments, the class-filtered selected matches, the
-    candidate pools and the proteins consumed by transcripts that keep an external CDS.
+    and every candidate trmap finds. Returns the candidate alignments, the class-filtered selected matches
+    and the proteins consumed by transcripts that keep an external CDS.
     """
     f = config.file
     protein_reference = write_bytes(Path("protein-reference.gff"),
@@ -122,9 +122,9 @@ def _select_with_external_cds(config: Inputs, tools: Tools, native: CdsEvidence,
         line.split() for line in names_table(transcripts, Path("candidate-names.txt")).read_text().splitlines()
     )
     selected = f("protref.all.selected.gtf")
-    pools, consumed = apply_candidates(all_hits, protein_hits, matches, names, selected)
+    consumed = apply_candidates(all_hits, protein_hits, matches, names, selected)
     formatted = _class_filter(tools, candidate_alignments, selected, f("protref.all.selected.class.gff"))
-    return candidate_alignments, formatted, pools, consumed
+    return candidate_alignments, formatted, consumed
 
 
 def _class_filter(tools: Tools, palign: Path, annotation: Path, output: Path) -> Path:

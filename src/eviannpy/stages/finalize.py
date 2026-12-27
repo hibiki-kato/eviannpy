@@ -65,7 +65,9 @@ def loci(config: Inputs, tools: Tools) -> None:
 
 
 @dataclass
-class CodingLocus:
+class RegroupedGene:
+    """A gene made in the loci stage from finished mRNAs whose CDSs overlap. It can join several genes of ``merge``."""
+
     source: Feature
     start: int
     end: int
@@ -78,7 +80,7 @@ def reassign_loci(coding: Path, mapping: Path):
         locus, members = line.split()
         assigned.update((member, locus) for member in members.split(","))
     count = Counter()
-    loci: dict[str, CodingLocus] = {}
+    loci: dict[str, RegroupedGene] = {}
     locus = tid = ""
     with coding.open() as source:
         for line in source:
@@ -102,7 +104,7 @@ def reassign_loci(coding: Path, mapping: Path):
                     parts.insert(1, f"Parent={locus}")
                     parts[-2] = f"geneID={locus}"
                     row = replace(row, annotation=";".join(parts))
-                region = loci.setdefault(locus, CodingLocus(row, row.start if locus != tid else 0, row.end))
+                region = loci.setdefault(locus, RegroupedGene(row, row.start if locus != tid else 0, row.end))
                 region.start = min(region.start, row.start)
                 region.end = max(region.end, row.end)
                 region.features.append(row)
