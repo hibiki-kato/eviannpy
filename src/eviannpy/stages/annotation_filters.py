@@ -25,7 +25,7 @@ def filter_by_class(annotation: Path, alignments: Path) -> Iterator[Feature]:
             code = attributes.get("class_code")
             reference = attributes.get("cmp_ref")
             start, end = bounds.get(reference, (0, 0))
-            # CF: = and k are believable; j, m and n only when the CDS stays near the transcript.
+            # = and k are believable; j, m and n only when the CDS stays near the transcript.
             keep = code in NONCODING_CLASSES or code in {"k", "="} or (
                 code in {"n", "j", "m"} and start > row.start - PARTIAL_MATCH_FLANK
                 and end < row.end + PARTIAL_MATCH_FLANK

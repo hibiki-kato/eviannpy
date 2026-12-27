@@ -67,7 +67,7 @@ def _max_intron(genome: Path, requested: int, ploidy: int) -> int:
 
 
 def _genome_allows_snap(requested_intron: int, max_intron: int) -> bool:
-    """DAB: only an intron limit derived from the genome size switches SNAP off; one set with -m never does."""
+    """Only an intron limit derived from the genome size switches SNAP off; one set with -m never does."""
     return requested_intron > 1 or max_intron <= SNAP_MAX_DERIVED_INTRON
 
 

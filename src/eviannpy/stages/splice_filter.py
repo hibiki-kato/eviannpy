@@ -33,7 +33,7 @@ class SpliceFiltered:
 
 
 def prepare_transcripts(config: Inputs, tools: Tools, palign: Path) -> PreparedTranscripts:
-    """O1, O2: orient the merged transcripts and drop single-exon ones that conflict with multi-exon ones."""
+    """Orient the merged transcripts and drop single-exon ones that conflict with multi-exon ones."""
     f = config.file
     merged = f("merged.gtf")
     annotated = compare(tools, palign, merged, Path("unoriented"))
@@ -112,7 +112,7 @@ def intron_sites(rows):
 
 def train_splice_models(config: Inputs, tools: Tools, genome: dict[str, bytes], coding: Path,
                         transcripts: Path) -> SpliceModels:
-    """SP: train on introns of the first-pass coding models, and on weak junctions no transcript uses."""
+    """Train on introns of the first-pass coding models, and on weak junctions no transcript uses."""
     f = config.file
     complete_matches = (
         row for row in features(gffread(tools, "-F", "--tlf", coding).decode().splitlines())
@@ -163,7 +163,7 @@ def _train(config: Inputs, genome: dict[str, bytes], label: str, sites: dict) ->
 
 def splice_filter(config: Inputs, tools: Tools, genome: dict[str, bytes], palign: Path,
                   prepared: PreparedTranscripts, coding: Path, models: SpliceModels) -> SpliceFiltered:
-    """SS, TH, SF, RTX: score the splice sites, trim readthrough exons and drop transcripts below the threshold."""
+    """Score the splice sites, trim readthrough exons and drop transcripts below the threshold."""
     f = config.file
     source = write_bytes(Path("oriented.gff"), gffread(tools, "-F", prepared.transcripts))
     scores = f("transcript_splice_scores.txt")
@@ -194,7 +194,7 @@ def splice_filter(config: Inputs, tools: Tools, genome: dict[str, bytes], palign
 
 
 def _split_off_models(annotated: Path):
-    """RTX: the UTR part of a readthrough transcript that matches another protein exactly becomes a transcript of its
+    """The UTR part of a readthrough transcript that matches another protein exactly becomes a transcript of its
     own."""
     replacement = None
     for row in read_features(annotated):

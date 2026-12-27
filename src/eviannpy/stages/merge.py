@@ -31,7 +31,7 @@ class CdsEvidence:
 
 
 def run(config: Inputs, tools: Tools) -> None:
-    """The merge stage, flowchart boxes O1 through F13 (see docs/decision_map.md).
+    """The merge stage, from oriented transcripts to the coding and noncoding models (see docs/eviann_flow.md).
 
     Three combine passes each place CDSs on transcripts. The first supplies training introns, the second decides
     which proteins and transcripts are still unmatched, and the final one writes the annotation.
@@ -104,7 +104,7 @@ def _publish(config: Inputs, evidence: CdsEvidence) -> None:
 
 def _select_with_external_cds(config: Inputs, tools: Tools, native: CdsEvidence, evidence: CdsEvidence,
                               transcripts: Path, all_hits: Path):
-    """C2/F0 with external CDSs: choose each transcript's CDS with ``integrate.candidates.select``.
+    """With external CDSs, choose each transcript's CDS with ``integrate.candidates.select``.
 
     Needs the gffcompare best match with externals (``all_hits``), the best match without them (from ``native``),
     and every candidate trmap finds. Returns the candidate alignments, the class-filtered selected matches, the
@@ -128,13 +128,13 @@ def _select_with_external_cds(config: Inputs, tools: Tools, native: CdsEvidence,
 
 
 def _class_filter(tools: Tools, palign: Path, annotation: Path, output: Path) -> Path:
-    """CF: keep matches whose class and extent are plausible."""
+    """Keep matches whose class and extent are plausible."""
     matched = write_lines(output.with_suffix(".matched.gtf"), filter_by_class(annotation, palign))
     return write_bytes(output, gffread(tools, "-F", stdin=matched))
 
 
 def _remove_readthroughs(config: Inputs, tools: Tools, coding: Path, transcripts: Path, keep_ids: Path) -> Path:
-    """RD: from ``transcripts``, keep ``keep_ids`` without those whose coding model spans several loci."""
+    """From ``transcripts``, keep ``keep_ids`` without those whose coding model spans several loci."""
     f = config.file
 
     def evidence_ids():
@@ -159,7 +159,7 @@ def _remove_readthroughs(config: Inputs, tools: Tools, coding: Path, transcripts
 
 def _protein_only_models(config: Inputs, tools: Tools, genome: dict[str, bytes], second: Annotation,
                          models: SpliceModels, threshold: float) -> Path:
-    """UP, BUP: from the proteins the second pass left unused, keep the credible ones as models of their own."""
+    """From the proteins the second pass left unused, keep the credible ones as models of their own."""
     f = config.file
     unused = second.unused_proteins
     best = Path("protein-only.gff")
@@ -207,7 +207,7 @@ def _protein_only_models(config: Inputs, tools: Tools, genome: dict[str, bytes],
 
 
 def _junction_proteins(config: Inputs, tools: Tools, annotated: Path, palign: Path, unused: Path) -> Path:
-    """JP: proteins that share only some introns with a transcript (class j) also enter as transcripts."""
+    """Proteins that share only some introns with a transcript (class j) also enter as transcripts."""
     junction_ids = write_ids(Path("junction-protein-ids.txt"), ids(annotated, "cmp_ref", "j"))
     unused_ids = write_ids(Path("best-unused-ids.txt"), {
         a["ID"] for row in read_features(unused) if "geneID" in (a := row.attrs) and "ID" in a
@@ -257,7 +257,7 @@ def _external_alignments(config: Inputs, tools: Tools, output: Path) -> Path:
 
 def _add_external_cds(config: Inputs, tools: Tools, native: CdsEvidence, coding: Path,
                       transcripts: Path) -> CdsEvidence:
-    """XC: add the external CDSs that match a locus or lie outside every locus, and drop the transcript CDSs that
+    """Add the external CDSs that match a locus or lie outside every locus, and drop the transcript CDSs that
     they replace."""
     external = _external_alignments(config, tools, config.file("palign.ext.gff"))
     external_proteins = gffread(tools, "-y", "/dev/stdout", "-g", config.genome, config.external)

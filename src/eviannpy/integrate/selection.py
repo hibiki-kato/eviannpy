@@ -1,10 +1,10 @@
-"""Which coding models are written (flowchart F1, F9, F10).
+"""Which coding models are written.
 
 Every rule that drops a whole model because another one already covers it is here:
 
-1. ``is_redundant`` (F1), before a CDS is placed: the model lies inside another transcript.
-2. ``select_coding_genes`` (F9), per locus in ``OUTPUT_ORDER``: its protein or its CDS is already written.
-3. ``drop_consumed_protein_models`` (F10), only with external CDSs: a written transcript carries an external CDS that
+1. ``is_redundant``, before a CDS is placed: the model lies inside another transcript.
+2. ``select_coding_genes``, per locus in ``OUTPUT_ORDER``: its protein or its CDS is already written.
+3. ``drop_consumed_protein_models``, only with external CDSs: a written transcript carries an external CDS that
    the model's protein supported.
 
 A model that is dropped because its own CDS is not good enough is rejected in ``placement.resolve_cds`` instead.
@@ -52,7 +52,7 @@ class CodingModel:
 
     @property
     def evidence(self) -> str:
-        """EV: the label in the output. A protein alignment used as a transcript is protein-only evidence only while
+        """The label in the output. A protein alignment used as a transcript is protein-only evidence only while
         it carries its own CDS."""
         if is_transcript_cds(self.reference):
             return "transcript_only"
@@ -75,7 +75,7 @@ def output_key(first: Feature, start: int) -> tuple:
 
 
 def is_redundant(model: Model) -> bool:
-    """F1: a model contained in another transcript is dropped, except an external CDS, and a protein-only model
+    """A model contained in another transcript is dropped, except an external CDS, and a protein-only model
     inside a StringTie transcript."""
     if model.contained_in is None or model.source is ModelSource.EXTERNAL:
         return False
@@ -88,7 +88,7 @@ def may_be_written(model: Model) -> bool:
 
 
 def select_coding_genes(loci: dict[str, Locus], names: dict[str, str]) -> tuple[dict[tuple, CodingGene], set[str]]:
-    """F9: per locus, StringTie models first, then protein-only, then external-only; within each = k j m n.
+    """Per locus, StringTie models first, then protein-only, then external-only; within each = k j m n.
 
     A protein-only model is skipped when its protein is already used, and a protein-only or external model when
     its CDS exons are already written. Returns the genes by ``output_key`` and the CDS references used.
@@ -125,7 +125,7 @@ def select_coding_genes(loci: dict[str, Locus], names: dict[str, str]) -> tuple[
 
 def drop_consumed_protein_models(genes: dict[tuple, CodingGene], consumed: dict[str, frozenset[str]],
                                  ) -> tuple[dict[tuple, CodingGene], set[str]]:
-    """F10 for external CDSs: drop protein-only models whose protein a written transcript consumed.
+    """With external CDSs, drop protein-only models whose protein a written transcript consumed.
 
     ``consumed`` maps a StringTie transcript (original name) that carries an external CDS to the proteins it used
     up (see ``candidates.consumed_proteins``). Only written transcripts count. When anything is dropped, every gene

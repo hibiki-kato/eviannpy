@@ -101,7 +101,7 @@ def repair_broken_cds(
     config: Inputs, tools: Tools, alignments: Path, annotated: Path, proteins: Path,
     *, transcript_cds: Path,
 ) -> Path:
-    """BR: write the repaired frame of each broken CDS that keeps its protein homology."""
+    """Write the repaired frame of each broken CDS that keeps its protein homology."""
     f = config.file
     output = f("fixed_cds.txt")
     suffixes = ("good_cds.fa", "broken_cds.fa", "broken_ref.txt")

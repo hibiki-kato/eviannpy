@@ -1,4 +1,4 @@
-"""Place the chosen CDS on one transcript, or reject it (flowchart F2-F8)."""
+"""Place the chosen CDS on one transcript, or reject it."""
 
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -50,8 +50,8 @@ def _adjusted_exons(model: Model, before: bytes, after: bytes) -> Model:
 def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial: bool,
                 repair: tuple[int, int] | None, donor: np.ndarray | None,
                 acceptor: np.ndarray | None, partial: bool) -> ResolvedCds | None:
-    """F2-F8: put the chosen CDS on the transcript, or return None to drop it. External CDSs are taken as given."""
-    # F2: place the CDS (or its repaired frame) on the transcript.
+    """Put the chosen CDS on the transcript, or return None to drop it. External CDSs are taken as given."""
+    # Place the CDS (or its repaired frame) on the transcript.
     coordinates = model.coordinates
     sequence = coordinates.sequence(genome)
     start, end = repair if repair is not None else aligned_cds_offsets(model, reference)
@@ -67,7 +67,7 @@ def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial
         return ResolvedCds(model, reference.span, subsequence(sequence, start).decode(),
                            subsequence(sequence, end - 3).decode())
 
-    # F3: CDS length must be a multiple of 3; trim at the end with a valid start, else at the start with a stop.
+    # The CDS length must be a multiple of 3; trim at the end with a valid start, else at the start with a stop.
     modified = repair is not None or invalid_start or invalid_end
     stop_codons = stops_for(mitochondrial)
     remainder = (end - start) % 3
@@ -80,7 +80,7 @@ def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial
         else:
             return None
 
-    # F4: cut at in-frame stops. F5: find start and stop, extending into the genome when the CDS reaches an end.
+    # Cut at in-frame stops, then find start and stop, extending into the genome when the CDS reaches an end.
     codons = CodonPositions(sequence, mitochondrial)
     stop = codons.first_stop(start, end - 3)
     if stop is not None and stop > 0:
@@ -97,20 +97,20 @@ def resolve_cds(model: Model, reference: Alignment, genome: bytes, mitochondrial
         if before or after:
             model = _adjusted_exons(model, before, after)
             sequence = before + sequence + after
-    # F6: the CDS must keep most of the aligned protein length.
+    # The CDS must keep most of the aligned protein length.
     length = fixed_end - fixed_start
     if length < original_length * MIN_ALIGNMENT_FRACTION:
         return None
     region = model.coordinates.genomic(fixed_start, fixed_end, reference.span)
     if model.original_span.start > region.end or model.original_span.end < region.start:
         return None
-    # F7: start and stop both present (--partial: at least one).
+    # Start and stop must both be present (--partial: at least one).
     first = subsequence(sequence, fixed_start)
     last = subsequence(sequence, fixed_end - 3)
     valid_ends = int(first.upper() in STARTS) + int(last.upper() in stop_codons)
     if valid_ends < (1 if partial else 2):
         return None
-    # F8: a weak match whose CDS changed must still cover most of the transcript.
+    # A weak match whose CDS changed must still cover most of the transcript.
     if (model.chosen.class_code not in STRONG_MATCH_CLASSES and modified
             and length < MIN_ALIGNMENT_FRACTION * len(sequence)):
         return None
