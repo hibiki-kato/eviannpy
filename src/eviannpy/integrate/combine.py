@@ -1,13 +1,13 @@
-"""Final combine: place a CDS on each transcript and write the loci (flowchart F0-F13).
+"""Final combine: place a CDS on each transcript and write the loci.
 
-``combine`` runs the boxes in order; each has its own module:
+``combine`` runs these steps in order:
 
-1. ``placement.resolve_cds`` (F2-F8) places the chosen CDS on each transcript or rejects it.
-2. ``selection`` (F1, F9, F10) decides which coding models are written.
-3. ``_noncoding_records`` (F12-F13) selects the lncRNA loci.
+1. ``placement.resolve_cds`` places the chosen CDS on each transcript or rejects it.
+2. ``selection`` decides which coding models are written.
+3. ``_noncoding_records`` selects the lncRNA loci.
 4. ``records`` turns the genes into GFF lines, and ``_unused_alignments`` writes the proteins no model used.
 
-The numbers each box uses are in ``eviannpy.heuristics``.
+The numbers the steps use are in ``eviannpy.heuristics``.
 """
 
 from bisect import bisect_right
@@ -122,7 +122,7 @@ def _endpoint_overlap(index: dict, seqid: str, start: int, end: int) -> bool:
 
 def _noncoding_records(loci: dict[str, Locus], coding: dict[tuple, CodingGene], names: dict[str, str],
                        final: bool, min_tpm: float) -> Iterator[Feature]:
-    """F12-F13: a non-coding locus becomes lncRNA when no coding gene overlaps it, its junctions agree and, in the
+    """A non-coding locus becomes lncRNA when no coding gene overlaps it, its junctions agree and, in the
     final pass, each StringTie transcript has enough TPM and samples."""
     index = _locus_index(coding)
     records = {}
@@ -184,7 +184,7 @@ def combine(inputs: CombineInputs, output: Annotation) -> Annotation:
     mito = set(inputs.mito.read_text().splitlines())
     donor, acceptor = _splice_weights(inputs.coding_model)
     repairs = _repaired_frames(inputs.repaired_cds)
-    # F0-F8: group the models by locus and resolve each coding model's CDS.
+    # Group the models by locus and resolve each coding model's CDS.
     loci: dict[str, Locus] = {}
     for model in annotated_models(inputs.annotation, references, names=names, pools=inputs.pools):
         locus = loci.setdefault(model.locus, Locus(model.locus))
@@ -198,7 +198,7 @@ def combine(inputs: CombineInputs, output: Annotation) -> Annotation:
                               repairs.get(model.transcript.id), donor, acceptor, inputs.partial)
         locus.coding.append((model, cds))
     genes, used = select_coding_genes(loci, names)
-    # lncRNAs are checked against the genes before F10 drops any, as upstream does.
+    # lncRNAs are checked against the genes before any is dropped for a consumed protein, as upstream does.
     noncoding = list(_noncoding_records(loci, genes, names, inputs.proteins is not None, inputs.min_tpm))
     if inputs.consumed:
         genes, proteins = drop_consumed_protein_models(genes, inputs.consumed)

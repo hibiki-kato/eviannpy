@@ -1,4 +1,4 @@
-"""Which CDS each transcript carries when external CDSs are given (flowchart C2/F0).
+"""Which CDS each transcript carries when external CDSs are given.
 
 gffcompare gives each transcript one best CDS reference. With external CDSs that reference is often an external
 CDS that EviAnn will not use (upstream issue #6), and the protein the transcript matched without externals is then
@@ -7,7 +7,7 @@ rules, ``SELECTION_RULES``: the first rule that returns a match wins. To change 
 rules; each rule is a small function of the transcript, its best match and its best match without externals.
 
 A transcript that keeps an external CDS also consumes the proteins that supported it (``consumed_proteins``), so
-those proteins are not emitted again as protein-only models (F10).
+those proteins are not emitted again as protein-only models.
 """
 
 from collections.abc import Callable

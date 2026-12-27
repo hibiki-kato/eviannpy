@@ -63,7 +63,7 @@ def filter_proteins(genome: dict[str, bytes], source: Path, copies: dict[str, in
             score = 100 - (100 - similarity.get(reference, 0)) / count
             scores.append((score, attrs["locus"], reference))
     scores.sort(key=lambda record: record[0], reverse=True)
-    # UP3: floor = median - margin, no floor when that is above the cap.
+    # Floor = median - margin, no floor when that is above the cap.
     floor = scores[(len(scores) - 1) // 2][0] - PROTEIN_SCORE_MARGIN if scores else -PROTEIN_SCORE_MARGIN
     yield f"# score_thresh={floor:.15g}"
     floor = 0 if floor > PROTEIN_FLOOR_CAP else floor
