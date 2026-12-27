@@ -3,7 +3,6 @@ from pathlib import Path
 import re
 
 from ..io.annotation import Feature, features, read_features, write_lines
-from ..model import ModelSource
 from ..tools import Tools
 from . import readthrough, splice_models
 from .common import Inputs, compare, gffread, ids, write_bytes, write_ids
@@ -196,7 +195,7 @@ def splice_filter(config: Inputs, tools: Tools, genome: dict[str, bytes], palign
 
 def _split_off_models(annotated: Path):
     """RTX: the UTR part of a readthrough transcript that matches another protein exactly becomes a transcript of its
-    own. Upstream leaves its source as EviAnn, so a single-exon one never gets a CDS in the final pass."""
+    own."""
     replacement = None
     for row in read_features(annotated):
         if row.kind == "transcript":
@@ -207,5 +206,4 @@ def _split_off_models(annotated: Path):
                 if len(parts) >= 3:
                     replacement = f"{parts[0]}.{parts[-1][-2:]}:{parts[1]}:{parts[2][:-3]}"
         if replacement and row.kind in {"transcript", "exon"}:
-            yield replace(row, source=ModelSource.ASSEMBLED,
-                          annotation=f'transcript_id "{replacement}"; gene_id "{replacement}"')
+            yield replace(row, annotation=f'transcript_id "{replacement}"; gene_id "{replacement}"')

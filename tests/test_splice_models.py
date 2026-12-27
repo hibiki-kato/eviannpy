@@ -1,3 +1,4 @@
+from dataclasses import replace
 import io
 
 from eviannpy.io.annotation import Feature
@@ -34,3 +35,10 @@ def test_same_intron_chain_on_one_contig_and_strand_averages_ends(tmp_path):
             _tlf("chr1", "+", "B", "151-253,313-700")]
     (row,) = _filter(rows, tmp_path)
     assert (row.start, row.end, row.attrs["exons"], row.attrs["ID"]) == (125, 644, "125-253,313-644", "A:2:1.0")
+
+
+def test_every_kept_transcript_counts_as_assembled(tmp_path):
+    # a model split off a readthrough transcript arrives with the source of the first-pass annotation
+    rows = [replace(_tlf("chr1", "+", name, exons), source="EviAnn")
+            for name, exons in (("A.3p", "100-500"), ("B.5p", "100-253,313-589"))]
+    assert [row.source for row in _filter(rows, tmp_path)] == ["StringTie", "StringTie"]
