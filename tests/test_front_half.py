@@ -49,8 +49,8 @@ def test_prepare_transcripts_with_no_single_exon_models(tmp_path, monkeypatch):
     assert expected
     assert b"exonCount=1;" not in tools.run("gffread", "--tlf", gtf)
 
-    annotated = prepare_transcripts(config, tools, palign)
+    prepared = prepare_transcripts(config, tools, palign)
 
-    assert annotated.stat().st_size > 0
-    assert Counter(read_features(config.file("gtf"))) == expected
+    assert prepared.matches.stat().st_size > 0
+    assert Counter(read_features(prepared.transcripts)) == expected
     assert _strand(b"GAAAC", 0, 5) == "."

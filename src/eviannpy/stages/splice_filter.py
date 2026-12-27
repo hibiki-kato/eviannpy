@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 import re
 
@@ -13,10 +13,30 @@ _RELIABLE_MATCH = re.compile(
 )
 
 
-def prepare_transcripts(config: Inputs, tools: Tools, palign: Path) -> Path:
+@dataclass(frozen=True)
+class PreparedTranscripts:
+    transcripts: Path
+    matches: Path  # the same transcripts with their gffcompare match to the CDS alignments
+
+
+@dataclass(frozen=True)
+class SpliceModels:
+    coding: Path
+    background: Path  # empty without usable background junctions
+    introns: int  # splice sites the coding model was trained on
+
+
+@dataclass(frozen=True)
+class SpliceFiltered:
+    transcripts: Path
+    threshold: float  # the lowest accepted splice score, also used for protein-only models
+
+
+def prepare_transcripts(config: Inputs, tools: Tools, palign: Path) -> PreparedTranscripts:
+    """O1, O2: orient the merged transcripts and drop single-exon ones that conflict with multi-exon ones."""
     f = config.file
     merged = f("merged.gtf")
-    annotated = compare(tools, palign, merged, f("protref"))
+    annotated = compare(tools, palign, merged, Path("unoriented"))
     strands = {
         row.attrs["transcript_id"]: row.strand
         for row in read_features(annotated) if row.kind == "transcript"
@@ -54,16 +74,17 @@ def prepare_transcripts(config: Inputs, tools: Tools, palign: Path) -> Path:
     single_hits = compare(tools, multi, single, f("sex"))
     keep = write_ids(Path("single-keep.txt"), ids(single_hits, "transcript_id", "e", "m", "i", "p", "u", "x"))
     keep_gtf = write_bytes(Path("single-keep.gtf"), gffread(tools, "-T", "--ids", keep, single))
-    write_bytes(f("gtf"), gffread(tools, "-T", multi, keep_gtf))
-    return compare(tools, palign, f("gtf"), f("protref"))
+    transcripts = write_bytes(f("gtf"), gffread(tools, "-T", multi, keep_gtf))
+    return PreparedTranscripts(transcripts, compare(tools, palign, transcripts, f("protref")))
 
 
-def first_pass_references(config: Inputs, tools: Tools) -> None:
+def _readthrough_references(config: Inputs, tools: Tools, coding: Path) -> tuple[Path, Path]:
+    """The UTR transcripts and the CDSs of the first-pass coding models."""
     f = config.file
-    write_lines(f("utrs.gff"), readthrough.utr_transcripts(f("k.gff")))
+    utrs = write_lines(f("utrs.gff"), readthrough.utr_transcripts(coding))
 
     def cds_exons():
-        for row in read_features(f("k.gff")):
+        for row in read_features(coding):
             if row.kind == "mRNA":
                 attr = row.attrs
                 parent = f"{attr['evidence_transcript_id']}:{attr['evidence_protein_id']}"
@@ -73,9 +94,10 @@ def first_pass_references(config: Inputs, tools: Tools) -> None:
 
     source = write_lines(Path("cds-exons.gff"), cds_exons())
     converted = features(gffread(tools, "-F", stdin=source).decode().splitlines())
-    write_lines(
+    cds = write_lines(
         f("cds.gff"), (replace(row, kind="gene") if row.kind == "transcript" else row for row in converted),
     )
+    return utrs, cds
 
 
 def intron_sites(rows):
@@ -88,11 +110,12 @@ def intron_sites(rows):
             yield row.seqid, donor, acceptor, row.strand, (right - left) / 2
 
 
-def train_splice_models(config: Inputs, tools: Tools, genome: dict[str, bytes]) -> None:
+def train_splice_models(config: Inputs, tools: Tools, genome: dict[str, bytes], coding: Path,
+                        transcripts: Path) -> SpliceModels:
+    """SP: train on introns of the first-pass coding models, and on weak junctions no transcript uses."""
     f = config.file
-    coding = features(gffread(tools, "-F", "--tlf", f("k.gff")).decode().splitlines())
     complete_matches = (
-        row for row in coding
+        row for row in features(gffread(tools, "-F", "--tlf", coding).decode().splitlines())
         if row.attrs.get("class") == "=" and row.attrs.get("evidence") == "complete"
     )
     positive = {}
@@ -100,14 +123,15 @@ def train_splice_models(config: Inputs, tools: Tools, genome: dict[str, bytes]) 
         positive["don", seqid, donor, strand] = half
         positive["acc", seqid, acceptor, strand] = half
     write_lines(f("num_introns.txt"), [len(positive)])
-    _train(config, genome, "coding", positive)
+    coding_model = _train(config, genome, "coding", positive)
     if not list(Path().glob("tissue[1-9]*.bam.sorted.bam.gtf")):
-        f("neg.pwm").touch()
-        return
+        background = f("neg.pwm")
+        background.touch()
+        return SpliceModels(coding_model, background, len(positive))
 
-    transcripts = features(gffread(tools, "--tlf", f("gtf")).decode().splitlines())
     known = set()
-    for seqid, donor, acceptor, strand, _ in intron_sites(transcripts):
+    rows = features(gffread(tools, "--tlf", transcripts).decode().splitlines())
+    for seqid, donor, acceptor, strand, _ in intron_sites(rows):
         known.add(("don", seqid, donor, strand))
         known.add(("acc", seqid, acceptor, strand))
     negative = {}
@@ -127,41 +151,46 @@ def train_splice_models(config: Inputs, tools: Tools, genome: dict[str, bytes]) 
                 negative[acceptor_key] = half
             if donor_key not in known and acceptor_key not in known:
                 negative["pair", seqid, donor, acceptor, strand] = half
-    _train(config, genome, "neg", negative)
+    return SpliceModels(coding_model, _train(config, genome, "neg", negative), len(positive))
 
 
-def _train(config: Inputs, genome: dict[str, bytes], label: str, sites: dict) -> None:
-    with config.file(f"{label}.pwm").open("w") as output, config.file(f"{label}.pwm.err").open("w") as diagnostics:
+def _train(config: Inputs, genome: dict[str, bytes], label: str, sites: dict) -> Path:
+    model = config.file(f"{label}.pwm")
+    with model.open("w") as output, config.file(f"{label}.pwm.err").open("w") as diagnostics:
         splice_models.train(genome, sites, output, diagnostics)
+    return model
 
 
-def splice_filter(config: Inputs, tools: Tools, annotated: Path, palign: Path, genome: dict[str, bytes]) -> Path:
+def splice_filter(config: Inputs, tools: Tools, genome: dict[str, bytes], palign: Path,
+                  prepared: PreparedTranscripts, coding: Path, models: SpliceModels) -> SpliceFiltered:
+    """SS, TH, SF, RTX: score the splice sites, trim readthrough exons and drop transcripts below the threshold."""
     f = config.file
-    source = write_bytes(Path("oriented.gff"), gffread(tools, "-F", f("gtf")))
-    with f("transcript_splice_scores.txt").open("w") as output, f("transcript_splice_scores.err").open("w") as diag:
-        splice_models.score(source, genome, f("coding.pwm"), f("neg.pwm"), output, diag)
-    reliable = (" ".join(match.groups()) for row in read_features(annotated)
+    source = write_bytes(Path("oriented.gff"), gffread(tools, "-F", prepared.transcripts))
+    scores = f("transcript_splice_scores.txt")
+    with scores.open("w") as output, f("transcript_splice_scores.err").open("w") as diag:
+        splice_models.score(source, genome, models.coding, models.background, output, diag)
+    reliable = (" ".join(match.groups()) for row in read_features(prepared.matches)
                 if (match := _RELIABLE_MATCH.match(row.annotation)))
-    write_lines(f("reliable_transcripts_proteins.txt"), reliable)
-    first = compare(tools, palign, f("utrs.gff"), f("readthrough1"))
-    second = compare(tools, f("cds.gff"), f("utrs.gff"), f("readthrough2"))
+    reliable_matches = write_lines(f("reliable_transcripts_proteins.txt"), reliable)
+    utrs, cds = _readthrough_references(config, tools, coding)
+    first = compare(tools, palign, utrs, f("readthrough1"))
+    second = compare(tools, cds, utrs, f("readthrough2"))
     detected = (
         set(readthrough.detect_exons(palign, first))
-        | set(readthrough.detect_exons(f("cds.gff"), second))
+        | set(readthrough.detect_exons(cds, second))
     )
-    trimmed = write_lines(Path("trimmed.gtf"), readthrough.remove_exons(f("gtf"), sorted(detected)))
+    trimmed = write_lines(Path("trimmed.gtf"), readthrough.remove_exons(prepared.transcripts, sorted(detected)))
     refs = write_lines(Path("readthrough-matches.gtf"), _rename_readthrough(first))
     tlf = gffread(tools, "--tlf", stdin=refs.read_bytes() + trimmed.read_bytes())
     rows = features(tlf.decode().splitlines())
-    with f("WAM_THRESHOLD.txt").open("w") as cutoff:
-        filtered_tlf = splice_models.filter_transcripts(rows, int(f("num_introns.txt").read_text()),
-                                                       f("transcript_splice_scores.txt"),
-                                                       f("reliable_transcripts_proteins.txt"), cutoff)
+    threshold = f("WAM_THRESHOLD.txt")
+    with threshold.open("w") as cutoff:
+        filtered_tlf = splice_models.filter_transcripts(rows, models.introns, scores, reliable_matches, cutoff)
         filtered = write_lines(Path("splice-filtered.tlf"), filtered_tlf)
     result = write_bytes(f("spliceFiltered.gtf"), gffread(tools, "-T", stdin=filtered))
     if result.stat().st_size == 0:
         raise RuntimeError("Transcript file is empty after splice filtering")
-    return result
+    return SpliceFiltered(result, float(threshold.read_text().strip() or 0))
 
 
 def _rename_readthrough(annotated: Path):
