@@ -63,10 +63,10 @@ execution boundaries and SNAP eligibility.
 | F12, F13 | Filter noncoding loci by coding overlap, junction agreement, TPM and sample support | [`integrate.combine._noncoding_records`](../src/eviannpy/integrate/combine.py#L122) |
 | DAB, AB1, AB2, AB3, DAB2, AB4 | Optional SNAP training, masked prediction, support filtering and recombination | [`stages.ab_initio.run`](../src/eviannpy/stages/ab_initio.py#L19); [`stages.ab_initio._training_rows`](../src/eviannpy/stages/ab_initio.py#L73); [`stages.ab_initio._predict_strands`](../src/eviannpy/stages/ab_initio.py#L105); [`stages.ab_initio._snap_matches`](../src/eviannpy/stages/ab_initio.py#L141) |
 | L1 | Group coding transcripts by CDS overlap and assign genes | [`stages.finalize.loci`](../src/eviannpy/stages/finalize.py#L42); [`stages.finalize.reassign_loci`](../src/eviannpy/stages/finalize.py#L77) |
-| PS1, PS1a, PS2 | Detect processed pseudogenes and remove their CDS features | [`stages.finalize.pseudogenes`](../src/eviannpy/stages/finalize.py#L140); [`stages.finalize._label_pseudogenes`](../src/eviannpy/stages/finalize.py#L174) |
-| DF, FN1 | Assign product names from Swiss-Prot homology | [`stages.finalize.functional`](../src/eviannpy/stages/finalize.py#L198) |
-| DX, FN2 | Import nonoverlapping extra gene models | [`stages.finalize.add_external`](../src/eviannpy/stages/finalize.py#L210); [`stages.functional_notes.add_features`](../src/eviannpy/stages/functional_notes.py#L92) |
-| OUT | Export the final annotation and protein/transcript sequences | [`stages.finalize.build`](../src/eviannpy/stages/finalize.py#L192); [`stages.finalize.functional`](../src/eviannpy/stages/finalize.py#L198); [`stages.finalize.add_external`](../src/eviannpy/stages/finalize.py#L210) |
+| PS1, PS1a, PS2 | Detect processed pseudogenes and remove their CDS features | [`stages.finalize.pseudogenes`](../src/eviannpy/stages/finalize.py#L144); [`stages.finalize._label_pseudogenes`](../src/eviannpy/stages/finalize.py#L178) |
+| DF, FN1 | Assign product names from Swiss-Prot homology | [`stages.finalize.functional`](../src/eviannpy/stages/finalize.py#L202) |
+| DX, FN2 | Import nonoverlapping extra gene models | [`stages.finalize.add_external`](../src/eviannpy/stages/finalize.py#L214); [`stages.functional_notes.add_features`](../src/eviannpy/stages/functional_notes.py#L92) |
+| OUT | Export the final annotation and protein/transcript sequences | [`stages.finalize.build`](../src/eviannpy/stages/finalize.py#L196); [`stages.finalize.functional`](../src/eviannpy/stages/finalize.py#L202); [`stages.finalize.add_external`](../src/eviannpy/stages/finalize.py#L214) |
 
 ## Ordered CDS-selection rules (C2S)
 

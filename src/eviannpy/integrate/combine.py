@@ -22,7 +22,7 @@ import numpy as np
 from ..heuristics import LNC_JUNCTION_DIVERSITY_MAX, LNC_MIN_SAMPLES
 from ..io.annotation import Feature, write_lines
 from ..io.reads import fasta_sequences
-from ..model import Interval, ModelSource, is_assembled
+from ..model import Interval, ModelSource, is_assembled, split_name
 from .annotations import Alignment, alignments, annotated_models
 from .placement import resolve_cds
 from .records import children, gene_record, gene_records
@@ -152,8 +152,8 @@ def _noncoding_records(loci: dict[str, LocusModels], coding: dict[tuple, CodingG
                 continue
             name = names.get(model.id, model.id)
             if final and is_assembled(name):
-                library_count = name.partition(":")[2].partition(":")[0]
-                if (model.tpm or 0) < min_tpm or int(library_count or 0) < LNC_MIN_SAMPLES:
+                samples = int(split_name(name)[1] or 0)
+                if (model.tpm or 0) < min_tpm or samples < LNC_MIN_SAMPLES:
                     continue
             count += 1
             txid = f"{identity}-mRNA-{count}"

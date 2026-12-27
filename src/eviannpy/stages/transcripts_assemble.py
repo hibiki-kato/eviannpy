@@ -5,10 +5,10 @@ from pathlib import Path
 import re
 
 from ..io import fasta
-from ..io.annotation import Feature
+from ..io.annotation import Feature, write_lines
 from ..io.reads import Library, first_base
 from ..tools import SORT_ENV, Tools
-from .common import EvidenceInputs, write_lines
+from .common import EvidenceInputs
 
 
 _CIGAR = re.compile(r"(\d+)([A-Z=])")

@@ -5,8 +5,8 @@ import math
 
 from ..heuristics import (ABUNDANCE_CLASS_FACTOR, ABUNDANCE_DEFAULT_FACTOR, ABUNDANCE_EXPONENT,
                           ABUNDANCE_EXPONENT_NO_PROTEIN, NONCODING_CLASSES, PARTIAL_MATCH_FLANK)
-from ..io.annotation import Feature, features, read_features
-from ..model import is_assembled
+from ..io.annotation import Feature, read_features
+from ..model import is_assembled, split_name
 
 
 def filter_by_class(annotation: Path, alignments: Path) -> Iterator[Feature]:
@@ -62,8 +62,8 @@ def filter_by_abundance(rows: Iterable[Feature], coding: Path) -> Iterator[str]:
                 continue
             if tid in complete and code not in {"k", "j", "="}:
                 code = "p"
-        _, count, tpm = tid.split(":", 2)
-        score = float(count) * math.log(float(tpm) + 1) * ABUNDANCE_CLASS_FACTOR.get(code, ABUNDANCE_DEFAULT_FACTOR)
+        _, samples, tpm = split_name(tid)
+        score = float(samples) * math.log(float(tpm) + 1) * ABUNDANCE_CLASS_FACTOR.get(code, ABUNDANCE_DEFAULT_FACTOR)
         groups[locus, reference].append((tid, score))
     for (_, reference), candidates in groups.items():
         ranked = sorted(candidates, key=lambda candidate: candidate[1], reverse=True)
