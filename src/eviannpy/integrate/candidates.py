@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..heuristics import CODING_CLASSES, EXTERNAL_ACCEPTED_CLASSES
 from ..io.annotation import Feature, read_features, write_lines
-from ..model import CdsCandidate, Interval, Origin, Transcript, is_external, is_transcript_cds, reference_origin
+from ..model import CdsCandidate, Interval, ModelSource, Origin, Transcript, is_external, is_transcript_cds, reference_origin
 
 
 @dataclass(frozen=True)
@@ -205,7 +205,7 @@ def apply_candidates(
             transcript = replace(transcript, source=row.source)
             best = Match(attrs["cmp_ref"], attrs["class_code"])
             selection = select(transcript, best, without_externals.get(tid, NO_MATCH))
-            if selection.consumed and row.source == "StringTie":
+            if selection.consumed and row.source == ModelSource.ASSEMBLED:
                 consumed[names.get(tid, tid)] = selection.consumed
             if selection.match == best:
                 yield row

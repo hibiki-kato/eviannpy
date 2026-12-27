@@ -25,6 +25,16 @@ def is_transcript_cds(identifier: str | None) -> bool:
     return bool(identifier) and identifier.startswith(TRANSCRIPT_CDS_PREFIX)
 
 
+class ModelSource(StrEnum):
+    """What a transcript model was built from. The value is the model's GFF source column."""
+
+    ASSEMBLED = "StringTie"
+    PROTEIN = "EviAnnP"  # a protein alignment used as a transcript of its own ("protein-only")
+    EXTERNAL = "EviAnnE"  # an external CDS used as a transcript of its own
+    # A single-exon piece split off a readthrough transcript. As in upstream, it never gets a CDS in the output.
+    READTHROUGH_PIECE = "EviAnn"
+
+
 class Origin(StrEnum):
     """The evidence behind a CDS reference."""
 

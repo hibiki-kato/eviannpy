@@ -5,7 +5,7 @@ from pathlib import Path
 from ..heuristics import (PROTEIN_END_SEARCH, PROTEIN_FLOOR_CAP, PROTEIN_SCORE_MARGIN, PROTEIN_TIE_RATIO,
                           PROTEIN_TIE_WIDENING)
 from ..io.annotation import Feature, read_features
-from ..model import is_external
+from ..model import ModelSource
 from .coding import STARTS, reverse_complement, stops_for, subsequence
 
 
@@ -25,7 +25,7 @@ def _preferred(scores: list[tuple[float, str, str]], threshold: float, secondary
     retained = set()
     highest = {}
     for score, locus, reference in scores:
-        if score < threshold or is_external(reference):
+        if score < threshold:
             continue
         if locus not in highest or score > highest[locus] * secondary:
             highest.setdefault(locus, score)
@@ -73,16 +73,13 @@ def filter_proteins(genome: dict[str, bytes], source: Path, copies: dict[str, in
                           PROTEIN_TIE_RATIO - len(first) / (complete + 1) / PROTEIN_TIE_WIDENING)
     used = set()
     active = False
-    label = ""
     for row in rows:
         if row.kind == "gene":
             reference = row.attrs["ID"]
-            external = is_external(reference)
-            label = "EviAnnE" if external else "EviAnnP"
             chain = chains.get(reference)
-            active = (reference in selected or external) and chain not in used
+            active = reference in selected and chain not in used
             if active:
                 used.add(chain)
             row = replace(row, kind="transcript")
         if active:
-            yield replace(row, source=label)
+            yield replace(row, source=ModelSource.PROTEIN)
