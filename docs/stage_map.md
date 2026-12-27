@@ -8,7 +8,7 @@ stages. Upstream removes many intermediates unless `--debug` is enabled.
 
 | Lines | eviannpy entry point | Upstream marker | Reads | Writes |
 | --- | --- | --- | --- | --- |
-| 1–315 | `cli`, `driver`, `tools` | None | CLI options, genome, RNA manifest or related-species transcripts, protein and external CDS paths | Genome link in the run directory, optional Swiss-Prot download, max-intron setting |
+| 1–315 | `cli`, `pipeline`, `driver`, `tools` | None | CLI options, genome, RNA manifest or related-species transcripts, protein and external CDS paths | Genome link in the run directory, optional Swiss-Prot download, max-intron setting |
 | 317–414 | `stages.transcripts_assemble` | `transcripts_assemble.success`, with nested `align-build.success` at 405–409 | Genome, RNA manifest, FASTA/FASTQ/BAM reads or related-species transcript FASTA | Optional `G.hst.*` index, `tissue*.bam.sorted.bam`, `tissue*.bam.sorted.bam.gtf`, generated alignment and StringTie scripts |
 | 416–482 | `stages.transcripts_merge` | `transcripts_merge.success` | Tissue BAMs and GTFs, genome | `G.junc.bed`, `G.merged.gtf`, transient gffcompare tracking/combined GTF |
 | 484–497 | `stages.protein2genome.deduplicate` | `protein2genome.deduplicate.success` | Protein FASTA | `P.uniq` when a protein FASTA is present |

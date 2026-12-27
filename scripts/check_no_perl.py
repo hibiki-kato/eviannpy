@@ -12,7 +12,7 @@ SHELL_SHEBANG = re.compile(r"^#!.*\b(?:sh|bash|zsh|dash|ksh)\b")
 SCRIPT = re.compile(r"^[\w./-]+\.pl$")
 SNAP_WRAPPER = Path("eviannpy/stages/ab_initio.py")
 SNAP_COMMANDS = {"gff3_to_zff.pl", "hmm-assembler.pl"}
-TOOL_REGISTRY = {Path("eviannpy/cli.py"), Path("eviannpy/tools.py")}
+TOOL_REGISTRY = {Path("eviannpy/pipeline.py"), Path("eviannpy/tools.py")}
 
 
 def _python_invocations(source: str, relative: Path):

@@ -39,11 +39,13 @@ class Scenario:
     swissprot: bool = False
     error: tuple[int, str] | None = None
     repeat: bool = False  # run again with another thread count and require identical files
+    debug: bool = False
+    resume: bool = False  # repeat the command and require that no stage runs again
 
 
 SCENARIOS = (
-    Scenario("back-base", "core", checkpoint=True),
-    Scenario("back-c", "core", checkpoint=True, cds=True),
+    Scenario("back-base", "core", checkpoint=True, debug=True),
+    Scenario("back-c", "core", checkpoint=True, cds=True, debug=True),
     Scenario("front-small", "core"),
     Scenario("reads-proteins-cds", "core", rna="single_sample", cds=True),
     Scenario("related-transcripts", "rna", rna=None, related=True),
@@ -58,7 +60,7 @@ SCENARIOS = (
              error=(1, DOWNLOAD_FAILURE)),
     Scenario("missing-transcript-input", "options", rna=None,
              error=(2, "supply an RNA manifest with -r or related transcripts with -e")),
-    Scenario("functional-options", "options", functional=True),
+    Scenario("functional-options", "options", functional=True, resume=True),
     Scenario("bam", "formats", rna="bam"),
     Scenario("bam-isoseq", "formats", rna="bam_isoseq"),
     Scenario("bam-mix", "formats", rna="bam_mix"),
@@ -239,6 +241,16 @@ def _check_repeat(root: Path, scenario: Scenario, fixtures: Fixtures, threads: i
     print(f"{scenario.name}: {len(first)} files identical with {threads} and {other} threads", flush=True)
 
 
+def _check_resume(work: Path, scenario: Scenario, command: list[str], env: dict[str, str]) -> None:
+    again = subprocess.run(command, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    (work / "resume.log").write_text(again.stdout)
+    lines = again.stdout.splitlines()
+    reused = [line for line in lines if line.startswith("Reusing ")]
+    if again.returncode or not reused or any(line.startswith("Running ") for line in lines):
+        raise RuntimeError(f"{scenario.name}: repeating the command did not reuse every stage. See {work / 'resume.log'}")
+    print(f"{scenario.name}: {len(reused)} stages reused when repeated", flush=True)
+
+
 def _run(root: Path, scenario: Scenario, fixtures: Fixtures, threads: int) -> dict:
     work = root / scenario.name
     work.mkdir()
@@ -263,6 +275,8 @@ def _run(root: Path, scenario: Scenario, fixtures: Fixtures, threads: int) -> di
         ))
     if scenario.checkpoint:
         command.extend(("--checkpoint", str(fixtures.checkpoint)))
+    if scenario.debug:
+        command.append("--debug")
 
     downloads = work / "download.log"
     env = os.environ | {
@@ -295,6 +309,8 @@ def _run(root: Path, scenario: Scenario, fixtures: Fixtures, threads: int) -> di
                 print(f"--- last lines of {tool_log} ---")
                 print("\n".join(tool_log.read_text(errors="replace").splitlines()[-60:]))
             raise RuntimeError(f"{scenario.name}: annotation exited {result.returncode}. See {log}")
+        if scenario.resume:
+            _check_resume(work, scenario, command, env)
         suffix = "functional_note.pseudo_label.extra.gff" if scenario.functional else "pseudo_label.gff"
         annotation = work / f"{fixtures.genome.name}.{suffix}"
         scores = _score(work, annotation, fixtures, env)

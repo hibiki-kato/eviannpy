@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from eviannpy.cli import _evidence_mode, _genome_allows_snap
+from eviannpy.pipeline import _evidence_mode, _genome_allows_snap
 from eviannpy.stages.common import EvidenceMode
 
 

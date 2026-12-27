@@ -10,17 +10,17 @@ execution boundaries and SNAP eligibility.
 
 | IDs | Biological operation | Implementation |
 | --- | --- | --- |
-| G, R, P, E, X | Genome, RNA, protein, related-transcript and external-CDS inputs | [`cli.parser`](../src/eviannpy/cli.py#L19) |
-| DM, MI0, MI | Maximum intron length: supplied or estimated from genome size/ploidy | [`cli._max_intron`](../src/eviannpy/cli.py#L47) |
+| G, R, P, E, X | Genome, RNA, protein, related-transcript and external-CDS inputs | [`cli.parser`](../src/eviannpy/cli.py#L13) |
+| DM, MI0, MI | Maximum intron length: supplied or estimated from genome size/ploidy | [`pipeline._max_intron`](../src/eviannpy/pipeline.py#L62) |
 | DMT, MT | Mitochondrial stop-codon set | [`integrate.combine.combine`](../src/eviannpy/integrate/combine.py#L180); [`integrate.coding.stops_for`](../src/eviannpy/integrate/coding.py#L35) |
 | DE, DE0, E1, E2 | Related-transcript alignment, splice correction, assembly and evidence weighting | [`stages.transcripts_assemble.run`](../src/eviannpy/stages/transcripts_assemble.py#L36); [`stages.transcripts_assemble._related_transcripts`](../src/eviannpy/stages/transcripts_assemble.py#L149); [`stages.transcripts_assemble._repair_related`](../src/eviannpy/stages/transcripts_assemble.py#L194) |
-| DR, DR0, RT | Dispatch RNA libraries or use related-species transcript evidence | [`cli._annotate`](../src/eviannpy/cli.py#L82); [`stages.transcripts_assemble.run`](../src/eviannpy/stages/transcripts_assemble.py#L36) |
+| DR, DR0, RT | Dispatch RNA libraries or use related-species transcript evidence | [`pipeline.annotate`](../src/eviannpy/pipeline.py#L89); [`stages.transcripts_assemble.run`](../src/eviannpy/stages/transcripts_assemble.py#L36) |
 | H | Short-read spliced alignment | [`stages.transcripts_assemble._short_alignments`](../src/eviannpy/stages/transcripts_assemble.py#L66) |
 | LR | Long-read spliced alignment | [`stages.transcripts_assemble._long_alignments`](../src/eviannpy/stages/transcripts_assemble.py#L142) |
 | ST, STL, STM | StringTie short/long/mixed assembly and expression filtering | [`stages.transcripts_assemble.run`](../src/eviannpy/stages/transcripts_assemble.py#L36); [`stages.transcripts_assemble._expressed`](../src/eviannpy/stages/transcripts_assemble.py#L92) |
 | J | Count and strand RNA splice junctions | [`stages.transcripts_merge.run`](../src/eviannpy/stages/transcripts_merge.py#L19); [`stages.transcripts_merge._junction_counts`](../src/eviannpy/stages/transcripts_merge.py#L73); [`stages.transcripts_merge._strand`](../src/eviannpy/stages/transcripts_merge.py#L89) |
 | NS, ONE, MG | Merge samples, choose transcript ends and filter by sample support/TPM | [`stages.transcripts_merge.run`](../src/eviannpy/stages/transcripts_merge.py#L19); [`stages.transcripts_merge._settle_ties`](../src/eviannpy/stages/transcripts_merge.py#L47); [`stages.transcripts_merge._name_transcripts`](../src/eviannpy/stages/transcripts_merge.py#L117) |
-| DP, DC, DSF, SPU, SPD | Choose supplied proteins, external-CDS-only evidence or Swiss-Prot | [`cli._evidence_mode`](../src/eviannpy/cli.py#L68); [`cli._annotate`](../src/eviannpy/cli.py#L82); [`stages.finalize.swissprot_reference`](../src/eviannpy/stages/finalize.py#L20) |
+| DP, DC, DSF, SPU, SPD | Choose supplied proteins, external-CDS-only evidence or Swiss-Prot | [`pipeline._evidence_mode`](../src/eviannpy/pipeline.py#L74); [`pipeline.annotate`](../src/eviannpy/pipeline.py#L89); [`stages.finalize.swissprot_reference`](../src/eviannpy/stages/finalize.py#L20) |
 | PD | Deduplicate identical proteins | [`stages.protein2genome.deduplicate`](../src/eviannpy/stages/protein2genome.py#L23) |
 | PM | Align proteins to the genome and convert alignments | [`stages.protein2genome.align`](../src/eviannpy/stages/protein2genome.py#L41); [`stages.protein2genome._miniprot`](../src/eviannpy/stages/protein2genome.py#L71); [`stages.protein2genome._convert`](../src/eviannpy/stages/protein2genome.py#L98) |
 | XONLY | Use external CDSs in place of protein alignments when no proteins are supplied | [`stages.merge.run`](../src/eviannpy/stages/merge.py#L33); [`stages.merge._external_alignments`](../src/eviannpy/stages/merge.py#L220) |
