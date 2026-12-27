@@ -3,7 +3,7 @@ from enum import Enum, auto
 from pathlib import Path
 
 from ..integrate.candidates import read_candidates
-from ..integrate.combine import combine as combine_annotations
+from ..integrate.combine import Annotation, CombineInputs, combine
 from ..io.annotation import read_features, write_lines
 from ..model import Transcript
 from ..tools import Tools
@@ -88,29 +88,29 @@ def names_table(gtf: Path, output: Path) -> Path:
     return write_lines(output, mappings())
 
 
+def combine_pass(config: Inputs, name: str, alignments: Path, annotation: Path,
+                 coding_model: Path | None = None) -> Annotation:
+    """An intermediate combine pass. Its files carry the pass name, so no later pass overwrites them."""
+    output = Annotation(Path(f"{name}.coding.gff"), Path(f"{name}.noncoding.gff"), Path(f"{name}.unused-proteins.gff"))
+    return combine(CombineInputs(alignments, annotation, config.genome, config.mito, coding_model), output)
+
+
 def final_combine(
-    config: Inputs, tools: Tools, alignments: Path, annotation: Path, proteins: Path,
+    config: Inputs, tools: Tools, *, transcripts: Path, alignments: Path, annotation: Path, proteins: Path,
+    coding_model: Path, repaired_cds: Path,
     pools: dict[str, Transcript] | None = None, consumed: dict[str, frozenset[str]] | None = None,
 ) -> None:
+    """The combine pass that writes the stage's ``k.gff`` (coding) and ``u.gff`` (noncoding)."""
     if not pools:
         matches = Path("cds-candidates.trmap")
         tools.run("trmap", alignments, annotation, stdout=matches)
         pools = read_candidates(matches)
-    names = names_table(config.file("all.combined.gtf"), Path("original-names.txt"))
-    combine(config, alignments, annotation, config.file("coding.pwm"),
-            config.file("fixed_cds.txt"), names, proteins, pools, consumed)
-
-
-def combine(
-    config: Inputs, alignments: Path, annotation: Path, pwm: Path,
-    repaired: Path, names: Path | None = None, proteins: Path | None = None,
-    pools: dict[str, Transcript] | None = None, consumed: dict[str, frozenset[str]] | None = None,
-) -> None:
-    original = {} if names is None else dict(line.split() for line in names.read_text().splitlines())
-    outputs = ("k.gff", "u.gff", "unused_proteins.gff")
-    temporary = [config.file(suffix + ".tmp") for suffix in outputs]
-    combine_annotations(alignments, annotation, config.genome, config.mito, pwm, repaired, *temporary,
-                        names=original, proteins=proteins, partial=bool(proteins and config.partial),
-                        min_tpm=config.lnc_min_tpm, pools=pools, consumed=consumed)
-    for path, suffix in zip(temporary, outputs):
-        path.replace(config.file(suffix))
+    names = names_table(transcripts, Path("original-names.txt"))
+    result = combine(CombineInputs(
+        alignments, annotation, config.genome, config.mito, coding_model, repaired_cds,
+        names=dict(line.split() for line in names.read_text().splitlines()), proteins=proteins,
+        partial=config.partial, min_tpm=config.lnc_min_tpm, pools=pools, consumed=consumed or {},
+    ), Annotation(Path("final.coding.gff"), Path("final.noncoding.gff"), Path("final.unused-proteins.gff")))
+    # In ab_initio these names are links to the merge stage's files: replace the links, do not write through them.
+    result.coding.replace(config.file("k.gff"))
+    result.noncoding.replace(config.file("u.gff"))

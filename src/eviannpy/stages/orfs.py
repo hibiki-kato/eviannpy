@@ -31,14 +31,15 @@ def _predict(
               stdout=Path(f"{db}.Predict.out"))
 
 
-def transcript_only_cds(config: Inputs, tools: Tools) -> Path:
+def transcript_only_cds(config: Inputs, tools: Tools, noncoding: Path) -> Path:
+    """UT, TD: predict CDSs on the transcripts that matched no protein."""
     f = config.file
-    output = f("u.cds.gff")
-    if not nonempty(f("u.gff")):
+    output = Path("transcript-cds.gff")
+    if not nonempty(noncoding):
         output.touch()
         return output
     transcripts = f("lncRNA.fa")
-    tools.run("gffread", "-g", config.genome, "-w", transcripts, f("u.gff"))
+    tools.run("gffread", "-g", config.genome, "-w", transcripts, noncoding)
     _predict(config, tools, transcripts, config.unique_proteins, "proteins", f("proteins.blastp"))
     predicted = Path(f"{transcripts}.transdecoder.gff3")
     if not nonempty(predicted):
@@ -54,7 +55,7 @@ def transcript_only_cds(config: Inputs, tools: Tools) -> Path:
                 yield row
 
     source = write_lines(Path("noninternal.gff"), noninternal())
-    coding = write_lines(Path("projected-cds.tlf"), project_cds(tools, source, f("u.gff")))
+    coding = write_lines(Path("projected-cds.tlf"), project_cds(tools, source, noncoding))
     formatted = gffread(tools, "-C", stdin=coding).decode().splitlines()
     output_rows = features(formatted)
     return write_lines(output, (replace(row, kind="gene") if row.kind == "mRNA" else row for row in output_rows))
@@ -99,8 +100,10 @@ def _genomic_cds(exons: list[tuple[int, int]], strand: str, start: int, end: int
 def repair_broken_cds(
     config: Inputs, tools: Tools, alignments: Path, annotated: Path, proteins: Path,
     *, transcript_cds: Path,
-) -> None:
+) -> Path:
+    """BR: write the repaired frame of each broken CDS that keeps its protein homology."""
     f = config.file
+    output = f("fixed_cds.txt")
     suffixes = ("good_cds.fa", "broken_cds.fa", "broken_ref.txt")
     temporary = [f(suffix + ".tmp") for suffix in suffixes]
     partition(tools, alignments, annotated, config.genome, config.mito, *temporary)
@@ -115,8 +118,8 @@ def repair_broken_cds(
     hit_names = {line.split()[0] for line in hits.read_text().splitlines() if line.strip()}
     bed = f("broken_cds.fa.transdecoder.bed")
     if not nonempty(bed):
-        f("fixed_cds.txt").touch()
-        return
+        output.touch()
+        return output
 
     def repairs():
         with bed.open() as table:
@@ -128,4 +131,4 @@ def repair_broken_cds(
                 if match and match.group(1) in hit_names:
                     yield f"{columns[0]} {columns[6]} {columns[7]}"
 
-    write_lines(f("fixed_cds.txt"), repairs())
+    return write_lines(output, repairs())

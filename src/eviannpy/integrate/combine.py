@@ -49,6 +49,34 @@ class Locus:
     noncoding: list[Model] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class CombineInputs:
+    """What one combine pass reads. The first two passes set only the alignments, the annotation and, in the
+    second, the splice model. ``proteins`` marks the final pass."""
+
+    alignments: Path  # every CDS a transcript may carry
+    annotation: Path  # transcripts with their gffcompare match
+    genome: Path
+    mito: Path
+    coding_model: Path | None = None
+    repaired_cds: Path | None = None
+    names: dict[str, str] = field(default_factory=dict)  # gffcompare ID to original transcript name
+    proteins: Path | None = None
+    partial: bool = False
+    min_tpm: float = 0.0
+    pools: dict[str, Transcript] = field(default_factory=dict)
+    consumed: dict[str, frozenset[str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Annotation:
+    """The three files one combine pass writes."""
+
+    coding: Path
+    noncoding: Path
+    unused_proteins: Path
+
+
 def _adjusted_exons(model: Model, before: bytes, after: bytes) -> Model:
     adjusted = model.coordinates.with_flanks(len(before), len(after))
     exons = tuple(replace(row, start=new.start, end=new.end) for row, new in zip(model.exons, adjusted.exons))
@@ -139,9 +167,9 @@ def _reference_names(path: Path | None) -> dict[str, str]:
     return result
 
 
-def _splice_weights(path: Path) -> tuple[np.ndarray | None, np.ndarray | None]:
+def _splice_weights(path: Path | None) -> tuple[np.ndarray | None, np.ndarray | None]:
     matrices = {}
-    if not path.stat().st_size:
+    if path is None or not path.stat().st_size:
         return None, None
     with path.open() as stream:
         for line in stream:
@@ -380,23 +408,27 @@ def _unused_alignments(references: dict[str, Alignment], used: set[str]):
                 yield replace(row, kind="CDS", source="EviAnnP")
 
 
-def combine(alignments_path: Path, annotation: Path, genome_path: Path, mito_path: Path,
-            pwm: Path, repaired: Path, coding_output: Path, noncoding_output: Path,
-            unused_output: Path, *, names: dict[str, str], proteins: Path | None,
-            partial: bool, min_tpm: float, pools: dict[str, Transcript] | None = None,
-            consumed: dict[str, frozenset[str]] | None = None) -> None:
-    references = alignments(alignments_path)
-    genome = fasta_sequences(genome_path)
-    mito = set(mito_path.read_text().splitlines())
-    donor, acceptor = _splice_weights(pwm)
+def _repaired_frames(path: Path | None) -> dict[str, tuple[int, int]]:
+    if path is None:
+        return {}
     repairs = {}
-    with repaired.open() as stream:
+    with path.open() as stream:
         for line in stream:
             identity, start, end = line.split()
             repairs[identity] = (int(start), int(end))
+    return repairs
+
+
+def combine(inputs: CombineInputs, output: Annotation) -> Annotation:
+    names = inputs.names
+    references = alignments(inputs.alignments)
+    genome = fasta_sequences(inputs.genome)
+    mito = set(inputs.mito.read_text().splitlines())
+    donor, acceptor = _splice_weights(inputs.coding_model)
+    repairs = _repaired_frames(inputs.repaired_cds)
     # F0-F8: group the models by locus and resolve each coding model's CDS.
     loci: dict[str, Locus] = {}
-    for model in annotated_models(annotation, references, names=names, pools=pools):
+    for model in annotated_models(inputs.annotation, references, names=names, pools=inputs.pools):
         locus = loci.setdefault(model.locus, Locus(model.locus))
         if model.chosen is None:
             locus.noncoding.append(model)
@@ -407,18 +439,20 @@ def combine(alignments_path: Path, annotation: Path, genome_path: Path, mito_pat
             external = is_external(identity) or is_external(names.get(identity))
             seqid = model.header.seqid
             result = resolve_cds(model, references[model.chosen.reference_id], genome[seqid], seqid in mito,
-                                 repairs.get(identity), donor, acceptor, partial, external)
+                                 repairs.get(identity), donor, acceptor, inputs.partial, external)
         locus.coding.append((model, result))
-    coding, used, emitted_references, from_proteins = _coding_records(loci, names, _reference_names(proteins))
-    noncoding = list(_noncoding_records(loci, coding, names, proteins is not None, min_tpm))
-    if consumed:
-        consumed_ids, count = _retire_consumed_protein_only_models(coding, emitted_references, from_proteins, consumed)
+    coding, used, emitted_references, from_proteins = _coding_records(loci, names, _reference_names(inputs.proteins))
+    noncoding = list(_noncoding_records(loci, coding, names, inputs.proteins is not None, inputs.min_tpm))
+    if inputs.consumed:
+        consumed_ids, count = _retire_consumed_protein_only_models(coding, emitted_references, from_proteins,
+                                                                   inputs.consumed)
         used.update(consumed_ids)
         print(f"Suppressed {count} protein-only models supported by an emitted external-CDS transcript", flush=True)
-    with coding_output.open("w") as output:
-        print("##gff-version 3", "# EviAnn automated annotation", sep="\n", file=output)
+    with output.coding.open("w") as stream:
+        print("##gff-version 3", "# EviAnn automated annotation", sep="\n", file=stream)
         for key in sorted(coding):
             for row in coding[key]:
-                print(row, file=output)
-    write_lines(noncoding_output, noncoding)
-    write_lines(unused_output, _unused_alignments(references, used))
+                print(row, file=stream)
+    write_lines(output.noncoding, noncoding)
+    write_lines(output.unused_proteins, _unused_alignments(references, used))
+    return output
