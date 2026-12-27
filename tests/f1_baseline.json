@@ -13,9 +13,9 @@
   },
   "front-small": {
     "transcript": 27.0,
-    "cds": 41.1,
+    "cds": 41.2,
     "gene": 43.0,
-    "coding_gene": 40.8
+    "coding_gene": 40.9
   },
   "reads-proteins-cds": {
     "transcript": 24.3,
@@ -73,9 +73,9 @@
   },
   "functional-options": {
     "transcript": 27.2,
-    "cds": 40.7,
+    "cds": 40.8,
     "gene": 43.1,
-    "coding_gene": 40.4
+    "coding_gene": 40.5
   },
   "bam": {
     "transcript": 20.5,

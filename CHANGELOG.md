@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Runs from reads give the same evidence and annotation files whatever the
+  thread count. HISAT2 runs with `--reorder --no-temp-splicesite`. Upstream
+  lets a read use splice sites found in earlier reads, which depends on the
+  threads. StringTie loci are numbered by position, not in the order the
+  threads finish. On the full S. pombe reads the F1 scores drop by at most
+  0.2. Fewer reads span introns, but 5,079 instead of 5,081 RefSeq introns
+  are found.
 - Upstream pin moved from `83de07c` to `fd33f15`. The new commit removes a
   branch that external CDSs never reach; eviannpy has no such branch, so its
   output does not change.

@@ -1,5 +1,6 @@
-from collections import Counter
-from collections.abc import Iterator
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from pathlib import Path
 import re
 
@@ -55,10 +56,11 @@ def run(config: EvidenceInputs, tools: Tools, libraries: list[Library], related:
                 _long_alignments(config, tools, library.paths[2], long_bam, preset="splice")
             args.extend((long_bam, "--mix"))
         if library.kind in {"isoseq", "bam_isoseq"}:
-            tools.run(*args, "-L", "-o", gtfs)
+            with tools.lines(*args, "-L") as assembly:
+                write_lines(gtfs, _number_loci(assembly))
         else:
             with tools.lines(*args) as assembly:
-                write_lines(gtfs, _expressed(assembly))
+                write_lines(gtfs, _number_loci(_expressed(assembly)))
 
 
 def _short_alignments(config: EvidenceInputs, tools: Tools, library: Library, output: Path) -> None:
@@ -77,6 +79,8 @@ def _short_alignments(config: EvidenceInputs, tools: Tools, library: Library, ou
     else:
         command.extend(("-U", short[0]))
     unsorted = Path(f"{library.prefix}.bam")
+    # By default HISAT2 also uses splice sites found in earlier reads, so its alignments depend on the threads.
+    command.extend(("--reorder", "--no-temp-splicesite"))
     tools.pipeline([command, _VIEW_SAM], unsorted)
     _sort_bam(config, tools, unsorted, output)
 
@@ -96,6 +100,29 @@ def _expressed(lines: Iterator[str]) -> Iterator[str]:
             keep = float(fields.get("TPM", 0)) > 0 or float(fields.get("FPKM", 0)) > 0
         if keep:
             yield line.rstrip("\n")
+
+
+def _number_loci(lines: Iterable[str], label: str = "STRG") -> Iterator[str]:
+    """Order the loci of a StringTie assembly by position and number them again.
+
+    With several threads StringTie numbers and prints its bundles in the order they finish.
+    """
+    loci = defaultdict(list)
+    for line in lines:
+        if line.startswith("#") or not line.strip():
+            continue
+        row = Feature.parse(line)
+        loci[row.attrs["gene_id"]].append(row)
+
+    def position(item: tuple[str, list[Feature]]) -> tuple:
+        gene, rows = item
+        content = [str(row).replace(f'"{gene}', '"') for row in rows]
+        return rows[0].seqid, min(row.start for row in rows), max(row.end for row in rows), rows[0].strand, content
+
+    for number, (gene, rows) in enumerate(sorted(loci.items(), key=position), 1):
+        for row in rows:
+            annotation = row.annotation.replace(f'"{gene}"', f'"{label}.{number}"')
+            yield str(replace(row, annotation=annotation.replace(f'"{gene}.', f'"{label}.{number}.')))
 
 
 def _minimap_sam(config: EvidenceInputs, tools: Tools, reads: Path, preset: str, output: Path) -> Path:
@@ -148,8 +175,9 @@ def _related_transcripts(config: EvidenceInputs, tools: Tools, reads: Path) -> N
         repaired = write_lines(Path("tissue0.fixed.sam"), _repair_related(rows, annotations))
     output = Path("tissue0.bam.sorted.bam")
     tools.run(*_VIEW_SAM, stdin=repaired, stdout=output)
-    tools.run("stringtie", "-g", 1, "-m", 100, "-t", "-j", 1, "-l", "REFSTRG", "-f", "0.01",
-              "-c", 1, "-p", config.threads, output, "-o", Path(f"{output}.gtf"))
+    with tools.lines("stringtie", "-g", 1, "-m", 100, "-t", "-j", 1, "-l", "REFSTRG", "-f", "0.01",
+                     "-c", 1, "-p", config.threads, output) as assembly:
+        write_lines(Path(f"{output}.gtf"), _number_loci(assembly, "REFSTRG"))
 
 
 def _reference_junctions(fasta: Path) -> dict[str, set[int]]:
