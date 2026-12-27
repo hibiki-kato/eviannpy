@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A single-exon model split off a readthrough transcript can now get a CDS.
+  Upstream keeps these models but always drops them in the final pass,
+  because their GFF source is not one it writes. On the S. pombe checkpoint
+  44 models return, and transcript and CDS F1 rise by 0.2-0.3.
 - Runs from reads give the same evidence and annotation files whatever the
   thread count. HISAT2 runs with `--reorder --no-temp-splicesite`. Upstream
   lets a read use splice sites found in earlier reads, which depends on the

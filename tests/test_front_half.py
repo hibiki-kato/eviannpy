@@ -8,7 +8,7 @@ import pytest
 from eviannpy.io.annotation import read_features
 from eviannpy.io.reads import load_manifest
 from eviannpy.stages.common import EvidenceMode, Inputs
-from eviannpy.stages.splice_filter import prepare_transcripts
+from eviannpy.stages.splice_filter import _split_off_models, prepare_transcripts
 from eviannpy.stages.transcripts_merge import _junction_counts, _strand
 from eviannpy.tools import Tools
 
@@ -54,3 +54,15 @@ def test_prepare_transcripts_with_no_single_exon_models(tmp_path, monkeypatch):
     assert prepared.matches.stat().st_size > 0
     assert Counter(read_features(prepared.transcripts)) == expected
     assert _strand(b"GAAAC", 0, 5) == "."
+
+
+def test_a_model_split_off_a_readthrough_counts_as_assembled(tmp_path):
+    def row(kind, tid, code=""):
+        return f'c\tEviAnn\t{kind}\t1\t90\t.\t+\t.\ttranscript_id "{tid}"; gene_id "g";{code}\n'
+
+    annotated = tmp_path / "readthrough1.annotated.gtf"
+    annotated.write_text(row("transcript", "MSTRG_1:2:3.5.3p", ' class_code "=";') + row("exon", "MSTRG_1:2:3.5.3p")
+                         + row("transcript", "MSTRG_2:2:3.5.5p", ' class_code "j";') + row("exon", "MSTRG_2:2:3.5.5p"))
+    rows = list(_split_off_models(annotated))
+    assert [(row.kind, row.source) for row in rows] == [("transcript", "StringTie"), ("exon", "StringTie")]
+    assert {row.attrs["transcript_id"] for row in rows} == {"MSTRG_1.3p:2:3.5"}
