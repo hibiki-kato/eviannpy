@@ -1,23 +1,22 @@
 import pytest
 
-from eviannpy.integrate.annotations import Model
+from eviannpy.integrate.annotations import ChosenCds, Model
 from eviannpy.integrate.placement import ResolvedCds
 from eviannpy.integrate.selection import (
-    Locus, drop_consumed_protein_models, is_redundant, select_coding_genes,
+    LocusModels, drop_consumed_protein_models, is_redundant, select_coding_genes,
 )
 from eviannpy.io.annotation import Feature
-from eviannpy.model import CdsCandidate, Interval, ModelSource, Origin, Transcript
+from eviannpy.model import Interval, ModelSource, Origin
 
 
 def _model(name, source, reference="protein", *, code="=", contained_in=None, start=1, end=100):
     header = Feature("contig", source, "transcript", start, end, ".", "+", ".", "")
-    transcript = Transcript(name, "contig", "+", source, (Interval(start, end),), None, ())
-    return Model(transcript, header, (header,), "XLOC_1", CdsCandidate(reference, Origin.PROTEIN, code, (), 0, 0),
-                 Interval(start, end), contained_in)
+    return Model(name, header, (header,), "XLOC_1", ChosenCds(reference, Origin.PROTEIN, code),
+                 Interval(start, end), contained_in, None)
 
 
 def _genes(*placed):
-    locus = Locus("XLOC_1", [(model, ResolvedCds(model, region, "ATG", "TAA")) for model, region in placed])
+    locus = LocusModels("XLOC_1", [(model, ResolvedCds(model, region, "ATG", "TAA")) for model, region in placed])
     return select_coding_genes({locus.id: locus}, {})
 
 

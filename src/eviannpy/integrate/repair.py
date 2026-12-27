@@ -12,7 +12,7 @@ from .coding import CodonPositions, STARTS, outside_transcript, stops_for, subse
 
 def _transcripts(models: list[Model]):
     for model in models:
-        identity = model.transcript.id
+        identity = model.id
         header = replace(model.header, start=model.exons[0].start, end=model.exons[-1].end)
         yield header.with_gff_attributes(ID=identity)
         for exon in model.exons:
@@ -51,7 +51,7 @@ def partition(tools: Tools, evidence: Path, annotation: Path, genome: Path, mito
     mito = set(mito_contigs.read_text().splitlines())
     with good.open("wb") as valid, broken.open("wb") as invalid, broken_ref.open("w") as ids:
         for model in models:
-            identity = model.transcript.id
+            identity = model.id
             reference = model.chosen.reference_id
             sequence = sequences[identity]
             span = _repaired_span(model, references[reference], sequence, model.header.seqid in mito)
