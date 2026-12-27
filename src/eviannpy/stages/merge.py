@@ -8,7 +8,7 @@ from ..integrate.combine import Annotation
 from ..integrate.protein_only import filter_proteins
 from ..io.annotation import features, read_features, write_lines
 from ..io.reads import fasta_sequences
-from ..model import EXTERNAL_SUFFIX, is_external
+from ..model import EXTERNAL_SUFFIX, ModelSource
 from ..tools import Tools
 from . import readthrough, splice_models
 from .annotation_filters import filter_by_abundance, filter_by_class
@@ -185,7 +185,7 @@ def _protein_only_models(config: Inputs, tools: Tools, genome: dict[str, bytes],
             if row.kind == "gene":
                 tid = row.attrs["ID"]
                 score, exonic = scores_by_id.get(tid, (0, 0))
-                keep = is_external(tid) or (score > threshold and exonic > threshold)
+                keep = score > threshold and exonic > threshold
             if keep:
                 yield row
 
@@ -214,7 +214,7 @@ def _junction_proteins(config: Inputs, tools: Tools, annotated: Path, palign: Pa
     })
     junctions = gffread(tools, "-T", "--ids", junction_ids, palign)
     rows = features(gffread(tools, "-T", "--nids", unused_ids, stdin=junctions).decode().splitlines())
-    return write_lines(config.file("j_proteins.gtf"), (replace(row, source="EviAnnP") for row in rows))
+    return write_lines(config.file("j_proteins.gtf"), (replace(row, source=ModelSource.PROTEIN) for row in rows))
 
 
 def _external_alignments(config: Inputs, tools: Tools, output: Path) -> Path:
@@ -251,7 +251,7 @@ def _external_alignments(config: Inputs, tools: Tools, output: Path) -> Path:
                 row = row.with_gff_attributes(ID=row.attrs["ID"], geneID=row.attrs["ID"],
                                               identity="100.00", similarity="100.00")
                 row = replace(row, kind="gene")
-            yield replace(row, source="EviAnnE") if tagged else row
+            yield replace(row, source=ModelSource.EXTERNAL) if tagged else row
     return write_lines(output, external_alignment())
 
 

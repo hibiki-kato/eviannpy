@@ -8,6 +8,7 @@ import numpy as np
 
 from ..io.annotation import Feature, read_features
 from ..io.reads import fasta_sequences
+from ..model import ModelSource
 
 
 _WINDOWS = {"Donor": 16, "Acceptor": 30}
@@ -243,7 +244,8 @@ def filter_transcripts(rows: Iterable[Feature], introns: int, scores_path: Path,
         start = sum(record[2] for record in records) // len(records)
         end = sum(record[3] for record in records) // len(records)
         exons = "-".join((str(start), *boundaries, str(end)))
-        yield replace(first, source="StringTie", kind="transcript", start=start, end=end, score=".", phase=".").with_gff_attributes(
+        yield replace(first, source=ModelSource.ASSEMBLED, kind="transcript", start=start, end=end, score=".",
+                      phase=".").with_gff_attributes(
             ID=attrs["ID"], exonCount=str(len(",".join(boundaries).split(","))), exons=exons, geneID=attrs["geneID"],
         )
 

@@ -4,11 +4,8 @@ from typing import Iterator
 
 from ..heuristics import NONCODING_CLASSES
 from ..io.annotation import Feature, read_features
-from ..model import CdsCandidate, Interval, Transcript, is_assembled, is_external, reference_origin
+from ..model import CdsCandidate, Interval, Transcript, ModelSource, reference_origin
 from .coding import ExonicCoordinates
-
-
-SOURCES = ("StringTie", "EviAnnP", "EviAnnE")  # output order within a locus (F9)
 
 
 @dataclass(frozen=True)
@@ -33,7 +30,11 @@ class Model:
     locus: str
     chosen: CdsCandidate | None
     original_span: Interval
-    contained: bool
+    contained_in: str | None
+
+    @property
+    def source(self) -> ModelSource:
+        return ModelSource(self.header.source)
 
     @property
     def coordinates(self) -> ExonicCoordinates:
@@ -109,7 +110,7 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
             continue
         attrs = header.attrs
         tid, code = attrs["ID"], attrs.get("class_code", "")
-        reference = attrs.get("cmp_ref")
+        reference, container = attrs.get("cmp_ref"), attrs.get("contained_in")
         locus = attrs.get("xloc", attrs.get("geneID", ""))
         transcript_name = names.get(tid, tid)
         _, _, tags = transcript_name.partition(":")
@@ -120,9 +121,9 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
         original = Interval(header.start, header.end)
         if code in NONCODING_CLASSES:
             if len(exons) > 1 or checking and last:
-                yield Model(transcript, header, exons, locus, None, original, "contained_in" in attrs)
+                yield Model(transcript, header, exons, locus, None, original, container)
             else:
-                yield Model(transcript, header, (), locus, None, original, "contained_in" in attrs)
+                yield Model(transcript, header, (), locus, None, original, container)
             continue
         if reference not in references:
             raise ValueError(f"Missing protein alignment {reference} for {tid}")
@@ -138,11 +139,7 @@ def annotated_models(path: Path, references: dict[str, Alignment], *, names: dic
         exons = fit_exons(exons, alignment, last)
         if not last:
             header = replace(header, start=exons[0].start, end=exons[-1].end)
-        # F1: contained models are redundant, except external CDSs and protein-only models inside a StringTie
-        # transcript.
-        contained = ("contained_in" in attrs and not (is_external(tid) or is_external(transcript_name))
-                     and not (header.source == "EviAnnP" and is_assembled(attrs["contained_in"])))
-        yield Model(transcript, header, exons, locus, selected, original, contained)
+        yield Model(transcript, header, exons, locus, selected, original, container)
 
 
 def _abundance(value: str) -> float | None:
