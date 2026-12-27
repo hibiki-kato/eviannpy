@@ -1,15 +1,15 @@
 {
   "back-base": {
-    "transcript": 64.5,
-    "cds": 79.6,
-    "gene": 83.2,
-    "coding_gene": 79.7
+    "transcript": 64.8,
+    "cds": 79.8,
+    "gene": 83.5,
+    "coding_gene": 79.8
   },
   "back-c": {
-    "transcript": 63.3,
-    "cds": 79.0,
-    "gene": 82.6,
-    "coding_gene": 79.3
+    "transcript": 63.6,
+    "cds": 79.2,
+    "gene": 83.0,
+    "coding_gene": 79.4
   },
   "front-small": {
     "transcript": 27.0,

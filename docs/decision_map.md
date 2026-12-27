@@ -34,7 +34,7 @@ execution boundaries and SNAP eligibility.
 | SP | Train positive/negative splice-site models | [`stages.splice_filter.train_splice_models`](../src/eviannpy/stages/splice_filter.py#L113); [`stages.splice_models.train`](../src/eviannpy/stages/splice_models.py#L54) |
 | SS | Score transcript splice sites | [`stages.splice_models.score`](../src/eviannpy/stages/splice_models.py#L176) |
 | TH, SF | Set the splice-score threshold, filter transcripts and average ends | [`stages.splice_models.filter_transcripts`](../src/eviannpy/stages/splice_models.py#L209); [`stages.splice_filter.splice_filter`](../src/eviannpy/stages/splice_filter.py#L164) |
-| RTX | Find and trim readthrough UTR exons | [`stages.readthrough.detect_exons`](../src/eviannpy/stages/readthrough.py#L32); [`stages.readthrough.remove_exons`](../src/eviannpy/stages/readthrough.py#L52) |
+| RTX | Find and trim readthrough UTR exons; keep a part that matches another protein as a transcript | [`stages.splice_filter._split_off_models`](../src/eviannpy/stages/splice_filter.py#L196); [`stages.readthrough.detect_exons`](../src/eviannpy/stages/readthrough.py#L32); [`stages.readthrough.remove_exons`](../src/eviannpy/stages/readthrough.py#L52) |
 | LA | Filter abundance within each locus and protein match | [`stages.annotation_filters.filter_by_abundance`](../src/eviannpy/stages/annotation_filters.py#L39) |
 | RD | Remove readthrough transcripts | [`stages.merge._remove_readthroughs`](../src/eviannpy/stages/merge.py#L136); [`stages.readthrough.detect_models`](../src/eviannpy/stages/readthrough.py#L86) |
 | UP, UP1 | Score/filter unused proteins and remove readthroughs | [`stages.merge._protein_only_models`](../src/eviannpy/stages/merge.py#L160) |

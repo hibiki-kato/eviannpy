@@ -78,7 +78,7 @@ subgraph MERGE["<span style='font-size:26px;font-weight:bold'>merge: transcripts
   CB1 --> SP["Learn splice-site models (Markov chains)<br/>positive: introns of complete models with class =<br/>negative: RNA-seq junctions with at most 2 reads that are in no transcript<br/>model order grows with training introns (1024, 4096)"]
   SP --> SS["Score the splice sites of every transcript"]
   SS --> TH["Score = splice score<br/>+ number of samples (if more than 1)<br/>+ 30 if same introns as a protein (=)<br/>related-species transcripts: 30<br/>threshold: the score 99.9% of = transcripts pass"]
-  CB1 --> RTX["Trim readthrough exons<br/>(UTR exons running into a neighbouring protein or coded gene)"]
+  CB1 --> RTX["Trim readthrough exons<br/>(UTR exons running into a neighbouring protein or coded gene)<br/>a trimmed part that matches another protein exactly stays as a transcript"]
   TH & RTX --> SF["Keep transcripts above the threshold<br/>multi-exon transcripts with the same introns: one copy, ends averaged"]
 
   SF --> LA["Local abundance filter, per locus and per protein:<br/>weight = samples x log(TPM+1) x class factor (= 20, k 22, j 3, other 0.5)<br/>keep if weight at least top weight ^0.5 (^0.75 when no protein)"]

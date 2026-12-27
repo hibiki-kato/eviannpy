@@ -77,6 +77,31 @@ lose more than the table shows.
 No second genome has been measured. The sections before and after this one
 describe comparisons made before the change.
 
+## Models split off readthrough transcripts
+
+When the UTR of a first-pass transcript contains a model that matches another
+protein exactly, EviAnn splits it off as a transcript of its own (RTX). Its
+GFF source stays `EviAnn`. Multi-exon ones become `StringTie` when their ends
+are averaged, but single-exon ones keep `EviAnn`, and the final pass writes
+only `StringTie`, `EviAnnP` and `EviAnnE` models. Since 2026-12-26 eviannpy
+marks all of them `StringTie`.
+
+S. pombe checkpoint, scored against RefSeq. All 44 single-exon models are then
+written with a CDS. For 25 of them upstream writes no CDS at the locus, and 22
+of those 25 equal a RefSeq CDS exactly.
+
+| Run | Split-off models | Transcript F1 | CDS F1 | Gene F1 | Coding gene F1 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Base | Dropped (upstream) | 64.5 | 79.6 | 83.2 | 79.7 |
+| Base | Written | 64.8 | 79.8 | 83.5 | 79.8 |
+| External CDS | Dropped (upstream) | 63.3 | 79.0 | 82.6 | 79.3 |
+| External CDS | Written | 63.6 | 79.2 | 83.0 | 79.4 |
+
+The same change made in upstream `fd33f15` itself gives the same gain on
+S. pombe. On D. melanogaster it is nearly neutral: 37 models return, but the
+protein alignment already gave 30 of them the same CDS. Two more transcripts
+and two more CDSs are correct, and no F1 falls.
+
 ## S. pombe input branches
 
 | Stage and cause | Size | RefSeq judgment | Example |

@@ -31,8 +31,6 @@ class ModelSource(StrEnum):
     ASSEMBLED = "StringTie"
     PROTEIN = "EviAnnP"  # a protein alignment used as a transcript of its own ("protein-only")
     EXTERNAL = "EviAnnE"  # an external CDS used as a transcript of its own
-    # A single-exon piece split off a readthrough transcript. As in upstream, it never gets a CDS in the output.
-    READTHROUGH_PIECE = "EviAnn"
 
 
 class Origin(StrEnum):

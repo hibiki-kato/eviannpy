@@ -217,7 +217,9 @@ def filter_transcripts(rows: Iterable[Feature], introns: int, scores_path: Path,
                 scores[values[0]] = float(values[column])
     with reliable_path.open() as stream:
         exact = {line.split()[0] for line in stream if line.split()[-1] == "="}
-    records = [(row, row.attrs) for row in rows]
+    # Whatever a transcript was cut from, it counts as assembled from here on. Upstream does this only for multi-exon
+    # ones, so a single-exon model split off a readthrough transcript keeps EviAnn and never gets a CDS.
+    records = [(replace(row, source=ModelSource.ASSEMBLED), row.attrs) for row in rows]
     matched = sorted((scores[a["ID"]] for _, a in records if a["ID"] in exact and a["ID"] in scores), reverse=True)
     threshold = matched[int((len(matched) - 1) * 0.999)] if matched else 0.0
     print(f"{threshold:.15g}" if matched else "", file=cutoff)
@@ -244,8 +246,7 @@ def filter_transcripts(rows: Iterable[Feature], introns: int, scores_path: Path,
         start = sum(record[2] for record in records) // len(records)
         end = sum(record[3] for record in records) // len(records)
         exons = "-".join((str(start), *boundaries, str(end)))
-        yield replace(first, source=ModelSource.ASSEMBLED, kind="transcript", start=start, end=end, score=".",
-                      phase=".").with_gff_attributes(
+        yield replace(first, kind="transcript", start=start, end=end, score=".", phase=".").with_gff_attributes(
             ID=attrs["ID"], exonCount=str(len(",".join(boundaries).split(","))), exons=exons, geneID=attrs["geneID"],
         )
 

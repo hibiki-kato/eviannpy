@@ -180,7 +180,7 @@ def splice_filter(config: Inputs, tools: Tools, genome: dict[str, bytes], palign
         | set(readthrough.detect_exons(cds, second))
     )
     trimmed = write_lines(Path("trimmed.gtf"), readthrough.remove_exons(prepared.transcripts, sorted(detected)))
-    refs = write_lines(Path("readthrough-matches.gtf"), _rename_readthrough(first))
+    refs = write_lines(Path("readthrough-matches.gtf"), _split_off_models(first))
     tlf = gffread(tools, "--tlf", stdin=refs.read_bytes() + trimmed.read_bytes())
     rows = features(tlf.decode().splitlines())
     threshold = f("WAM_THRESHOLD.txt")
@@ -193,7 +193,9 @@ def splice_filter(config: Inputs, tools: Tools, genome: dict[str, bytes], palign
     return SpliceFiltered(result, float(threshold.read_text().strip() or 0))
 
 
-def _rename_readthrough(annotated: Path):
+def _split_off_models(annotated: Path):
+    """RTX: the UTR part of a readthrough transcript that matches another protein exactly becomes a transcript of its
+    own."""
     replacement = None
     for row in read_features(annotated):
         if row.kind == "transcript":
